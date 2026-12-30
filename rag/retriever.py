@@ -5,20 +5,29 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.callbacks.manager import CallbackManagerForRetrieverRun
-from typing import List, Any, Dict
+from typing import List, Any, Dict, Optional
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 # Section reference forms, most specific first so the longest match wins.
-# Single source of truth: detection, exact-match checking, boosting and the
-# exact-search fallback all read this list.
+# Single source of truth: boosting and the exact search both read this list.
 SECTION_PATTERNS = [
     r'Section\s+[IVX]+\.\d+',      # Section IV.15, Section II.3, etc.
-    r'Article\s+[IVX]+',           # Article IV, Article II, etc.
+    r'Article\s+[IVX]+\b',         # Article IV, Article II, etc.
     r'[IVX]+\.\d+',                # IV.15, II.3, etc.
     r'Section\s+[A-Za-z]+\.\d+',   # Section A.1, Section B.2, etc.
+    r'\bPasal\s*\d+[A-Z]?\b',      # Pasal 5, PASAL 12, Pasal 5A, etc.
+    r'\bAyat[\s(]*\d+\b\)?',       # ayat (2), ayat 2, etc.
 ]
+
+
+# A reference right after one of these is a mention, not a heading
+MENTION_WORDS = (
+    'dalam|pada|dan|atau|dengan|dari|oleh|sesuai|menurut|berdasarkan|ketentuan|mengenai|bunyi|terhadap|atas'
+    r'|kepada|termasuk|melanggar|lihat|memenuhi|merujuk|kecuali|diatur|ditentukan|dimaksud|jo\.?'
+    '|see|under|of|in|to|and|or|with'
+)
 
 
 def extract_section_references(query: str) -> List[str]:
@@ -35,7 +44,36 @@ def extract_section_references(query: str) -> List[str]:
             if key and key not in seen:
                 seen.add(key)
                 references.append(found)
+    # An ayat is part of its pasal; on its own it would match the ayat of every other pasal
+    if any(reference.lower().startswith('pasal') for reference in references):
+        references = [reference for reference in references if not reference.lower().startswith('ayat')]
     return references
+
+
+def _reference_regex(reference: str) -> str:
+    """Match this reference only, with any spacing or brackets: "Pasal 1" is not "Pasal 10"."""
+    parts = re.split(r'[\s()]+|(?<=[A-Za-z])(?=\d)', reference.strip('() '))
+    return r'(?<!\w)' + r'[\s(]*'.join(re.escape(part) for part in parts) + r'(?!\w)'
+
+
+def _heading_start(regex: str, text: str, strict: bool = True) -> Optional[int]:
+    """Where the first heading is. Chunks have no line breaks, so its neighbours tell it from a mention."""
+    for match in re.finditer(regex, text, re.IGNORECASE):
+        # "V.2" in "Section V.2" is judged by what comes before "Section"
+        before = re.sub(r'Section\s*$', '', text[max(0, match.start() - 20):match.start()], flags=re.IGNORECASE)
+        after = text[match.end():match.end() + 100]
+        if re.search(rf'([,(/]|\b({MENTION_WORDS}))\s*$', before, re.IGNORECASE):
+            continue
+        if re.match(r'\s*([a-z,;)]|(?i:ayat))', after):
+            continue
+        # Mostly a citation of this or another text, but a clause without a title can start like this too
+        if strict and re.match(r'\s*(Perjanjian ini|UU|Undang|KUH|Kitab)', after, re.IGNORECASE):
+            continue
+        # With no full stop before it, a heading shows by an uppercase PASAL or by a first item after a short title
+        if (not re.search(r'[a-z)]\s*$', before) or re.match('[A-Z]{5}', match.group())
+                or re.match(r'\s*(([A-Z][\w-]*|dan)\s+){0,6}\(?1[.)]', after)):
+            return match.start()
+    return None
 
 class SimpleRetriever(BaseRetriever):
     """Custom retriever using cosine similarity with performance monitoring."""
@@ -189,19 +227,12 @@ class SimpleRetriever(BaseRetriever):
         # 4. Apply contract-specific boosting
         final_results_docs = self._apply_contract_boosting(combined_results, query)
 
-        # 5. FALLBACK: If query contains section reference and no exact match found, do exact text search
-        if self._contains_section_reference(query) and not self._has_exact_section_match(combined_results, query):
-            print(f"   Performing section reference fallback search...")
-            exact_matches = self._exact_section_search(query)
-            if exact_matches:
-                # Add exact matches to results (convert to tuples first)
-                exact_matches_docs = [(doc, score, 'exact-search') for doc, score, search_type in exact_matches]
-                combined_results = exact_matches_docs + combined_results
-                search_type += "+exact-fallback"
-                print(f"   ✓ Found {len(exact_matches)} exact section matches")
-                final_results_docs = self._apply_contract_boosting(combined_results, query)
-
-        final_results = final_results_docs
+        # 5. Chunks with a section the query names go first
+        exact_matches = [doc for doc, _, _ in self._exact_section_search(query)]
+        if exact_matches:
+            search_type += "+exact"
+        exact_ids = {id(doc) for doc in exact_matches}
+        final_results = exact_matches + [doc for doc in final_results_docs if id(doc) not in exact_ids]
 
         # Return more results to allow context optimization to work better
         # The ConversationChain will handle limiting to appropriate context size
@@ -356,6 +387,7 @@ class SimpleRetriever(BaseRetriever):
         # Section reference boosting - very high priority for exact section matches
         
         query_lower = query.lower()
+        reference_regexes = [_reference_regex(reference) for reference in extract_section_references(query)]
         boosted_results = []
         
         for doc, score, search_type in results:
@@ -363,11 +395,8 @@ class SimpleRetriever(BaseRetriever):
             doc_content_lower = doc.page_content.lower()
 
             # Apply section reference boosting (highest priority)
-            for pattern in SECTION_PATTERNS:
-                if re.search(pattern, query, re.IGNORECASE) and re.search(pattern, doc.page_content, re.IGNORECASE):
-                    boost_factor += 0.5  # Very high boost for section matches
-                    print(f"🎯 Section boost applied for pattern: {pattern}")
-                    break
+            if any(re.search(regex, doc.page_content, re.IGNORECASE) for regex in reference_regexes):
+                boost_factor += 0.5  # Very high boost for section matches
 
             # Apply keyword-based boosting
             for level, keywords in contract_keywords.items():
@@ -392,61 +421,46 @@ class SimpleRetriever(BaseRetriever):
         boosted_results.sort(key=lambda x: x[1], reverse=True)
         return [doc for doc, score, search_type in boosted_results]
 
-    def _contains_section_reference(self, query: str) -> bool:
-        """Check if query contains a section reference."""
-        for pattern in SECTION_PATTERNS:
-            if re.search(pattern, query, re.IGNORECASE):
-                print(f"🔍 DEBUG: Section reference found with pattern '{pattern}' in query: '{query}'")
-                return True
-        print(f"🔍 DEBUG: No section reference found in query: '{query}'")
-        return False
-
-    def _has_exact_section_match(self, results: List[tuple], query: str) -> bool:
-        """Check if results contain exact section match."""
-        print(f"🔍 DEBUG: Checking {len(results)} results for exact section match")
-        for i, (doc, score, search_type) in enumerate(results):
-            for pattern in SECTION_PATTERNS:
-                query_match = re.search(pattern, query, re.IGNORECASE)
-                doc_match = re.search(pattern, doc.page_content, re.IGNORECASE)
-                if query_match and doc_match:
-                    print(f"🔍 DEBUG: Exact section match found in result {i} with pattern '{pattern}'")
-                    return True
-        print(f"🔍 DEBUG: No exact section match found in any result")
-        return False
-
     def _exact_section_search(self, query: str, limit: int = 3) -> List[tuple]:
-        """Perform exact text search for whatever section reference the query names."""
-        matches = []
-        seen_chunks = set()
+        """Find the sections the query names: headings first, then the rest of those sections, then mentions."""
+        # The label added by ChunkDocuments can hold a title that looks like a heading
+        texts = [re.sub(r'^\[Document: .*? \| Page: [^\]]*\] ', '', chunk.page_content) for chunk in self._chunks]
+        sources = [chunk.metadata.get('source') for chunk in self._chunks]
+        headings, continued, mentions = [], [], []
 
-        print(f"🔍 DEBUG: Starting exact section search for query: '{query}'")
-
-        references = extract_section_references(query)
-        print(f"🔍 DEBUG: References found in query: {references}")
-        print(f"🔍 DEBUG: Searching through {len(self._chunks)} chunks")
-
-        for reference in references:
-            # escape per word, then rejoin on \s+ — tolerates the doubled spacing
-            # OCR leaves behind ("Section  IV.15"). Escaping the whole string first
-            # would turn its spaces into "\ " and the \s+ would attach to the backslash.
-            needle = r'\s+'.join(re.escape(part) for part in reference.split())
-            print(f"🔍 DEBUG: Searching for reference: '{reference}'")
-            for i, chunk in enumerate(self._chunks):
-                if id(chunk) in seen_chunks:
+        # Enough to fill the limit even when each reference also has its bare form ("II.3")
+        for reference in extract_section_references(query)[:2 * limit]:
+            regex = _reference_regex(reference)
+            form = next(p for p in SECTION_PATTERNS if re.fullmatch(p, reference, re.IGNORECASE))
+            starts = [_heading_start(regex, text) for text in texts]
+            # Only a document without a clear heading for this clause gets the looser rule
+            titled = {source for source, start in zip(sources, starts) if start is not None}
+            starts = [start if source in titled else _heading_start(regex, text, strict=False)
+                      for text, source, start in zip(texts, sources, starts)]
+            for i, (text, start) in enumerate(zip(texts, starts)):
+                if start is None:
+                    if re.search(regex, text, re.IGNORECASE):
+                        mentions.append(i)
                     continue
-                if re.search(needle, chunk.page_content, re.IGNORECASE):
-                    # High score for exact matches
-                    seen_chunks.add(id(chunk))
-                    matches.append((chunk, 2.0, 'exact-search'))
-                    print(f"🎯 Exact match found: {reference} in chunk {i}")
-                    if len(matches) >= limit:
-                        break
-            if len(matches) >= limit:
-                break
 
-        print(f"🔍 DEBUG: Exact search completed, found {len(matches)} matches")
-        return matches
-    
+                # The chunk overlap can repeat a heading and all that follows it in the next chunk
+                if text[start:] in ''.join(texts[i + 1:i + 2]):
+                    continue
+                headings.append(i)
+
+                rest = text[start + len(reference):]
+                for j in range(i + 1, len(texts)):
+                    if (len(continued) >= limit or not sources[i] or sources[j] != sources[i]
+                            or _heading_start(form, rest) is not None):
+                        break
+                    rest = texts[j]
+                    if re.search(r'\w', rest[:_heading_start(form, rest)]):
+                        continued.append(j)
+
+        ranked = list(dict.fromkeys(headings + continued + mentions))[:limit]
+        # High score for exact matches
+        return [(self._chunks[i], 2.0, 'exact-search') for i in ranked]
+
     def _update_avg_query_time(self, new_time: float) -> None:
         """Update running average of query times."""
         total_queries = self._performance_stats['total_queries']

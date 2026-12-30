@@ -145,6 +145,43 @@ class TestSearch(unittest.TestCase):
         found = retriever.get_relevant_documents("payment schedule")  # called by the QA chain
         self.assertIn("Section II.3", found[0].page_content)
 
+    def _search(self, docs, query):
+        return SimpleRetriever(docs, creator_with(ChromaLikeEmbedding(), self.dir)).get_relevant_documents(query)
+
+    def test_named_clause_comes_first_despite_other_clauses(self):
+        docs = [Document(page_content=f"Section I.{n} - payment payment terms.") for n in range(1, 20)]
+        docs.append(Document(page_content="Section II.3 - Late fees."))
+        found = self._search(docs, "payment under Section II.3")
+        self.assertIs(found[0], docs[-1])
+        self.assertEqual(len({id(doc) for doc in found}), 8)
+        self.assertEqual(len(self._search(docs[-3:], "payment under Section II.3")), 3)  # no chunk twice
+
+    def test_only_the_named_clause_is_boosted(self):
+        docs = [Document(page_content=t) for t in ("Pasal 9 payment", "Pasal 5 payment")]
+        retriever = SimpleRetriever(docs, creator_with(ChromaLikeEmbedding(), self.dir))
+        ranked = retriever._apply_contract_boosting([(docs[0], 1.0, 'hybrid'), (docs[1], 0.9, 'hybrid')], "pasal 5")
+        self.assertEqual(ranked, docs[::-1])
+
+    def test_question_without_a_clause_keeps_the_ranking(self):
+        docs = [Document(page_content=t) for t in ("Pasal 1 terminate", "Pasal 2 payment", "Pasal 3 confidential")]
+        self.assertEqual(self._search(docs, "payment")[0], docs[1])
+
+    def test_end_of_a_long_pasal_reaches_the_model(self):
+        clause = ("({n}) Penyewa wajib melaksanakan kewajiban nomor {n} dalam Pasal {p} ini dengan itikad baik, "
+                  "tepat waktu, dan sesuai ketentuan sebagaimana dimaksud dalam Pasal 5 ayat (1) Perjanjian ini, "
+                  "serta memberitahukan pelaksanaannya kepada Pemberi Sewa secara tertulis.\n")
+        text = "PERJANJIAN SEWA MENYEWA\n\n" + "\n".join(
+            f"PASAL {p}\nKETENTUAN {p}\n" + "".join(clause.format(n=n, p=p) for n in range(1, 10 if p == 5 else 5))
+            for p in range(1, 13)
+        ).replace("kewajiban nomor 9 dalam", "pembayaran denda 0,1% per hari dalam")
+        docs = [Document(page_content=text, metadata={'source': '/tmp/sewa.txt'})]
+        chunks = ChunkDocuments(docs).chunk_documents(chunk_size=1200, chunk_overlap=200)
+        found = self._search(chunks, "apa isi Pasal 5 ayat (9)?")
+        # test_simple_direct_qa.py sends the first five results, cut to 4000 characters
+        context = "\n\n".join(doc.page_content for doc in found[:5])[:4000]
+        self.assertIn("PASAL 5 KETENTUAN 5", context)
+        self.assertIn("(9) Penyewa wajib melaksanakan pembayaran denda 0,1% per hari", context)
+
 
 @unittest.skipUnless(IMPORTS_AVAILABLE, "text and search dependencies not installed")
 class TestImageWithoutReadableText(unittest.TestCase):
