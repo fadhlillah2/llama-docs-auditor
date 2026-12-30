@@ -112,14 +112,14 @@ class SimpleRetriever(BaseRetriever):
             chunk_texts = [chunk.page_content for chunk in self._chunks]
 
             # Create TF-IDF vectorizer optimized for legal documents
-            # Adjust min_df for single documents - use 1 instead of 2
-            min_df = 1 if len(chunk_texts) < 2 else 2
+            # Under five chunks the frequency limits would drop most or all terms
+            min_df, max_df = (1, 1.0) if len(chunk_texts) < 5 else (2, 0.8)
             object.__setattr__(self, '_tfidf_vectorizer', TfidfVectorizer(
                 max_features=5000,
                 stop_words='english',
                 ngram_range=(1, 2),  # Include bigrams for legal terms
                 min_df=min_df,  # Term must appear in at least min_df documents
-                max_df=0.8,  # Ignore terms that appear in >80% of documents
+                max_df=max_df,  # Ignore terms that appear in a larger share of documents
                 lowercase=True,
                 token_pattern=r'\b[A-Za-z][A-Za-z]+\b'  # Only alphabetic tokens
             ))

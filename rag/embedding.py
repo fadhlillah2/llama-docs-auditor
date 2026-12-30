@@ -38,16 +38,12 @@ class EmbeddingsCreator:
                 print(f"⚠️ Error loading cache {cache_key}: {e}")
         return None
 
-    def _save_to_cache(self, cache_key: str, embedding: List[float], text: str) -> None:
+    def _save_to_cache(self, cache_key: str, embedding: List[float]) -> None:
         """Save embedding to cache."""
         cache_file = os.path.join(self.cache_dir, f"{cache_key}.json")
         try:
             with open(cache_file, 'w') as f:
-                json.dump({
-                    'embedding': embedding,
-                    'text_preview': text[:100] + "..." if len(text) > 100 else text,
-                    'text_length': len(text)
-                }, f)
+                json.dump({'embedding': embedding}, f)
         except Exception as e:
             print(f"⚠️ Error saving to cache {cache_key}: {e}")
 
@@ -122,7 +118,7 @@ class EmbeddingsCreator:
 
                     # Cache the embedding
                     cache_key = self._get_cache_key(batch[j])
-                    self._save_to_cache(cache_key, embedding, batch[j])
+                    self._save_to_cache(cache_key, embedding)
 
         if cache_hits > 0:
             print(f"✓ Cache hits: {cache_hits}/{len(texts)} embeddings loaded from cache")
@@ -152,7 +148,7 @@ class EmbeddingsCreator:
         else:
             # ChromaDB functions take a list of texts and return numpy vectors, which JSON cannot store
             embedding = [float(value) for value in embeddings_model([text])[0]]
-        self._save_to_cache(cache_key, embedding, text)
+        self._save_to_cache(cache_key, embedding)
 
         return embedding
 

@@ -5,9 +5,10 @@ Replaces global state with secure session-based state management
 
 import os
 import time
-import hashlib
+import secrets
 import threading
-from typing import Dict, Optional, Any
+from contextlib import suppress
+from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import sys
@@ -27,6 +28,13 @@ except ImportError as e:
 
 SETUP_FAILED_MESSAGE = "The document could not be prepared for questions. Please try uploading it again."
 
+def remove_upload(file_path: str) -> None:
+    """Delete an uploaded file, and its folder when nothing else is in it."""
+    with suppress(OSError):
+        os.remove(file_path)
+    with suppress(OSError):
+        os.rmdir(os.path.dirname(file_path))
+
 @dataclass
 class SessionData:
     """Data structure for session information."""
@@ -38,8 +46,11 @@ class SessionData:
     query_count: int = 0
     performance_stats: Dict[str, Any] = None
     error: Optional[str] = None  # why processing failed, shown to the user
+    file_paths: List[str] = None  # every file of the session, a batch has several
     
     def __post_init__(self):
+        if self.file_paths is None:
+            self.file_paths = [self.file_path]
         if self.performance_stats is None:
             self.performance_stats = {
                 'total_queries': 0,
@@ -62,23 +73,12 @@ class SessionManager:
         self._start_cleanup_thread()
         print(f"✓ SessionManager initialized with {session_timeout_minutes}min timeout")
     
-    def create_session(self, file_path: str, user_identifier: str = None, qa_chain: Any = None) -> str:
+    def create_session(self, file_path: str, qa_chain: Any = None, file_paths: List[str] = None) -> str:
         """Create a new session, already initialized when a qa_chain is given."""
         with self.lock:
             try:
-                # Generate session ID
-                session_id = self._generate_session_id(file_path, user_identifier)
-                
-                # Check if session already exists and is still valid
-                if session_id in self.sessions:
-                    existing_session = self.sessions[session_id]
-                    if self._is_session_valid(existing_session):
-                        existing_session.last_accessed = datetime.now()
-                        print(f"✓ Reusing existing session: {session_id[:8]}...")
-                        return session_id
-                    else:
-                        # Clean up expired session
-                        self._cleanup_session(session_id)
+                # The ID grants access to the session's documents, so it must not be guessable
+                session_id = secrets.token_hex(32)
                 
                 # Create new session
                 session_data = SessionData(
@@ -86,7 +86,8 @@ class SessionManager:
                     qa_chain=qa_chain,
                     file_path=file_path,
                     created_at=datetime.now(),
-                    last_accessed=datetime.now()
+                    last_accessed=datetime.now(),
+                    file_paths=file_paths
                 )
                 
                 self.sessions[session_id] = session_data
@@ -217,34 +218,12 @@ class SessionManager:
             for session_id, session in self.sessions.items():
                 if self._is_session_valid(session):
                     active_sessions[session_id[:8] + '...'] = {
-                        'file_name': os.path.basename(session.file_path),
                         'created_at': session.created_at.isoformat(),
                         'query_count': session.query_count,
                         'is_initialized': session.qa_chain is not None
                     }
             
             return active_sessions
-    
-    def get_active_session_ids(self) -> list:
-        """Get list of active session IDs (full IDs)."""
-        with self.lock:
-            active_ids = []
-            for session_id, session in self.sessions.items():
-                if self._is_session_valid(session):
-                    active_ids.append(session_id)
-            # Sort by creation time (most recent first)
-            active_ids.sort(key=lambda sid: self.sessions[sid].created_at, reverse=True)
-            return active_ids
-
-    def get_all_sessions(self) -> list:
-        """Get all session data (including inactive for analytics)."""
-        with self.lock:
-            all_sessions = []
-            for session_id, session in self.sessions.items():
-                all_sessions.append(session)
-            # Sort by creation time (most recent first)
-            all_sessions.sort(key=lambda s: s.created_at, reverse=True)
-            return all_sessions
     
     def cleanup_session(self, session_id: str) -> bool:
         """Manually cleanup a specific session."""
@@ -300,22 +279,6 @@ class SessionManager:
             
             return len(expired_sessions)
     
-    def _generate_session_id(self, file_path: str, user_identifier: str = None) -> str:
-        """Generate unique session ID based on file and user."""
-        # Use file path, size, and modification time for uniqueness
-        try:
-            file_stat = os.stat(file_path)
-            base_string = f"{file_path}_{file_stat.st_size}_{file_stat.st_mtime}"
-            if user_identifier:
-                base_string += f"_{user_identifier}"
-        except OSError:
-            # Fallback if file doesn't exist yet
-            base_string = f"{file_path}_{time.time()}"
-            if user_identifier:
-                base_string += f"_{user_identifier}"
-        
-        return hashlib.sha256(base_string.encode()).hexdigest()
-    
     def _is_session_valid(self, session: SessionData) -> bool:
         """Check if session is still valid (not expired)."""
         return datetime.now() - session.last_accessed < self.session_timeout
@@ -331,6 +294,8 @@ class SessionManager:
                     session.qa_chain = None
                 
                 del self.sessions[session_id]
+                for file_path in session.file_paths:
+                    remove_upload(file_path)
                 print(f"🧹 Cleaned up session: {session_id[:8]}...")
                 return True
             return False

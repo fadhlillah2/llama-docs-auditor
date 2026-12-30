@@ -98,6 +98,12 @@ class TestSearch(unittest.TestCase):
         creator = creator_with(fake, self.dir)
         self.assertEqual(creator.embed_query_cached("payment"), fake.embed_query("payment"))
 
+    def test_cache_files_do_not_keep_the_text(self):
+        creator_with(ChromaLikeEmbedding(), self.dir).embed_query_cached("payment terms")
+        for name in os.listdir(self.dir):
+            with open(os.path.join(self.dir, name)) as f:
+                self.assertNotIn("payment", f.read())
+
     def test_semantic_search_ranks_by_the_question(self):
         docs = [Document(page_content=t) for t in (
             "Payment is due in 30 days.",
@@ -106,6 +112,25 @@ class TestSearch(unittest.TestCase):
         )]
         retriever = SimpleRetriever(docs, creator_with(ChromaLikeEmbedding(), self.dir))
         self.assertIn("Payment", retriever._semantic_search("when is payment due?")[0][0].page_content)
+
+    def test_keyword_search_works_for_short_documents(self):
+        texts = ("Rent falls due monthly.", "Either party may terminate early.",
+                 "Confidential data stays private.", "Disputes go to arbitration.")
+        for count in (1, 2, 3, 4):
+            docs = [Document(page_content=t) for t in texts[:count]]
+            retriever = SimpleRetriever(docs, creator_with(ChromaLikeEmbedding(), self.dir))
+            for doc, word in zip(docs, ('rent', 'terminate', 'confidential', 'arbitration')):
+                with self.subTest(chunks=count, word=word):
+                    self.assertEqual([found[0] for found in retriever._keyword_search(word)], [doc])
+
+    def test_longer_documents_keep_the_term_frequency_limits(self):
+        docs = [Document(page_content=t) for t in (
+            "contract rent", "contract rent", "contract notice", "contract notice", "contract unique",
+        )]
+        retriever = SimpleRetriever(docs, creator_with(ChromaLikeEmbedding(), self.dir))
+        terms = retriever._tfidf_vectorizer.get_feature_names_out()
+        # "contract" is in every chunk, "unique" in only one
+        self.assertEqual(list(terms), ['contract notice', 'contract rent', 'notice', 'rent'])
 
     def test_get_retriever_serves_the_qa_chain_from_memory(self):
         docs = [Document(page_content=t) for t in (
