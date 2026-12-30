@@ -50,7 +50,7 @@ curl -b jar -H 'Content-Type: application/json' \
 
 ## How it works
 
-1. The upload is checked, then indexed. A single document is indexed in a background thread, a batch before the upload request returns. A session holds one upload, either a single document or a batch, and expires after 30 minutes without use. The uploaded files are deleted from the server within about 10 minutes after the session expires. Sessions are kept in memory, so files left behind when the server stops have to be deleted by hand from the upload folder (`data/uploads/`, or `SECURE_UPLOAD_DIR` in production).
+1. The upload is checked, then indexed. A single document is indexed in a background thread, a batch before the upload request returns. A session holds one upload, either a single document or a batch (16 MB per upload in both cases), and expires after 30 minutes without use. The uploaded files are deleted from the server within about 10 minutes after the session expires. Sessions are kept in memory, so files left behind when the server stops have to be deleted by hand from the upload folder (`data/uploads/`, or `SECURE_UPLOAD_DIR` in production).
 2. Images go through EasyOCR, then Tesseract (if installed) when EasyOCR finds too little text. If no text can be read, the upload is reported as failed.
 3. The text is split into chunks of 1200 characters with an overlap of 200.
 4. Search combines embedding similarity with TF-IDF and boosts contract terms. If the question names a clause such as "Section II.3" and no result contains a reference of that form, the chunks are searched for that exact reference.
@@ -64,4 +64,4 @@ The code is in `rag/` (extraction and search), `test_simple_direct_qa.py` (promp
 python -m unittest tests.test_section_references tests.test_text_and_search tests.test_upload_flow
 ```
 
-These cover the clause lookup, the text cleanup, the search and the upload routes. They use stand-ins for the model, embeddings and OCR, so they need no API key. `backend/test_server.py`, `backend/test_rag_pipeline.py` and `frontend/__tests__/Upload.test.js` are out of date. Run `npx jest chatHistory` in `frontend/` to check the chat history sent by the web app. [docs/EVALUATION_USAGE.md](docs/EVALUATION_USAGE.md) explains what the saved evaluation reports do and do not measure.
+These cover the clause lookup, the text cleanup, the search and the upload routes. They use stand-ins for the model, embeddings and OCR, so they need no API key. `backend/test_server.py`, `backend/test_rag_pipeline.py` and `frontend/__tests__/Upload.test.js` are out of date. Run `npx jest chatHistory chatSend multiUpload` in `frontend/` to check how the web app sends questions, the chat history and several files at once. [docs/EVALUATION_USAGE.md](docs/EVALUATION_USAGE.md) explains what the saved evaluation reports do and do not measure.
