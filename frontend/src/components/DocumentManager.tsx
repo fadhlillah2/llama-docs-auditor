@@ -153,6 +153,7 @@ const DocumentManager: React.FC<DocumentManagerProps> = ({
         const updatedDocs = documents.filter(doc => doc.id !== documentId);
         setDocuments(updatedDocs);
         localStorage.setItem('uploadedDocuments', JSON.stringify(updatedDocs));
+        window.dispatchEvent(new Event('storage')); // browsers only tell other tabs
         
         onDocumentDelete?.(documentId);
       } catch (err) {

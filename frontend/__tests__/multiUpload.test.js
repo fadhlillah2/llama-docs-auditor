@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import axios from 'axios'
 import Upload from '../src/components/Upload'
+import Chat from '../src/components/Chat'
+import DocumentManager from '../src/components/DocumentManager'
 
 jest.mock('axios', () => {
   const instance = {
@@ -12,6 +14,7 @@ jest.mock('axios', () => {
 })
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
 jest.mock('sweetalert2', () => ({ fire: jest.fn() }))
+jest.mock('../src/components/Message', () => () => null)
 
 const text = (name) => new File(['Rent is 500 per month.'], name, { type: 'text/plain' })
 
@@ -86,5 +89,32 @@ describe('Uploading several files', () => {
     post.mockRejectedValue({ response: { data: { message: 'File size exceeds maximum limit (16MB).' } } })
     await upload([text('lease.txt'), text('nda.txt')])
     expect(await screen.findByText(/File size exceeds maximum limit \(16MB\)/)).toBeInTheDocument()
+  })
+
+  test('the chat counts the documents after an upload and after a delete', async () => {
+    Element.prototype.scrollTo = jest.fn()
+    jest.spyOn(window, 'confirm').mockReturnValue(true)
+    const { unmount } = render(<Chat />)
+    expect(screen.getByText('No documents loaded')).toBeInTheDocument()
+
+    await upload([text('lease.txt'), text('nda.txt'), text('blank.txt')])
+    expect(await screen.findByText('2 documents loaded')).toBeInTheDocument()
+    expect(screen.getAllByText('How long does confidentiality last?')).not.toHaveLength(0) // from the name nda.txt
+
+    render(<DocumentManager />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0])
+    expect(await screen.findByText('1 document loaded')).toBeInTheDocument()
+
+    const removed = jest.spyOn(window, 'removeEventListener')
+    unmount()
+    expect(removed).toHaveBeenCalledWith('storage', expect.any(Function))
+  })
+
+  test('the chat counts a single upload', async () => {
+    Element.prototype.scrollTo = jest.fn()
+    render(<Chat />)
+    post.mockResolvedValue({ data: { status: 'success', session_id: '5537a9e0...', message: 'ok' } })
+    await upload([text('lease.txt')])
+    expect(await screen.findByText('1 document loaded', {}, { timeout: 4000 })).toBeInTheDocument()
   })
 })

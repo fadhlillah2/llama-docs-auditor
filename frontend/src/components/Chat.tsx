@@ -33,6 +33,8 @@ function Chat(): JSX.Element {
   useEffect(() => {
     loadConversationHistory();
     loadDocuments();
+    window.addEventListener('storage', loadDocuments);
+    return () => window.removeEventListener('storage', loadDocuments);
   }, []);
 
   // Auto-scroll to bottom when new messages arrive
@@ -170,6 +172,8 @@ function Chat(): JSX.Element {
   };
 
   const askAI = useCallback(async (question: string = inputText, earlierMessages: ChatMessage[] = chatMessages): Promise<void> => {
+    if (isLoading) return;
+
     const prompt = question.trim();
 
     if (!validateInput(prompt)) {
@@ -177,7 +181,7 @@ function Chat(): JSX.Element {
       return;
     }
 
-    setInputText("");
+    if (question === inputText) setInputText(""); // a draft survives Try Again and suggestions
     setSuggestionsVisible(false);
     setIsLoading(true);
     setError(null);
@@ -302,7 +306,7 @@ function Chat(): JSX.Element {
       setLoadingProgress(0);
       setLoadingMessage('');
     }
-  }, [inputText, chatMessages, chatScrollUp]);
+  }, [inputText, isLoading, chatMessages, chatScrollUp]);
 
   const retryLastQuestion = () => {
     setIsConnected(true);
@@ -390,7 +394,7 @@ function Chat(): JSX.Element {
     } catch (error) {
       console.error('Error generating smart suggestions:', error);
     }
-  }, [chatMessages]);
+  }, [chatMessages, selectedFiles]);
 
   // Generate smart suggestions when documents or messages change
   useEffect(() => {
@@ -408,6 +412,9 @@ function Chat(): JSX.Element {
 
   const [suggestionsVisible, setSuggestionsVisible] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+
+  // A click on these buttons must not take the focus out of the question box
+  const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
   const handleSuggestionClick = (suggestion: string) => {
     askAI(suggestion);
@@ -509,7 +516,7 @@ function Chat(): JSX.Element {
                     </div>
                   </div>
 
-                  <div className="suggestions-section">
+                  <div className="suggestions-section" onMouseDown={keepFocus}>
                     {/* Quick Start Actions */}
                     <div className="suggestion-card">
                       <div className="suggestion-card-header">
@@ -674,7 +681,6 @@ function Chat(): JSX.Element {
                       }
                     }}
                     onFocus={() => setSuggestionsVisible(true)}
-                    disabled={isLoading}
                     className="chat-input-basic"
                     aria-label="Chat input"
                     style={{
@@ -699,7 +705,7 @@ function Chat(): JSX.Element {
                   <div className="input-enhancements">
                     {/* Smart Suggestions Dropdown */}
                     {suggestionsVisible && !isLoading && (
-                      <div className="suggestions-dropdown">
+                      <div className="suggestions-dropdown" onMouseDown={keepFocus}>
                         <div className="suggestions-header">
                           <span className="suggestions-title">💡 Quick Questions</span>
                           <button
@@ -737,9 +743,10 @@ function Chat(): JSX.Element {
                 {/* Send Button with Enhanced Animation */}
                 <button
                   onClick={() => askAI()}
+                  onMouseDown={keepFocus}
                   id="send-it"
                   className={`send-button ${isLoading ? 'send-button-loading' : 'send-button-ready'}`}
-                  disabled={isLoading}
+                  aria-disabled={isLoading} // disabled would drop the focus on a click
                   aria-label="Send message"
                   type="button"
                   title="Send message (Enter)"

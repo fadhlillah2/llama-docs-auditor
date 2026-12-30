@@ -219,6 +219,7 @@ function Upload(): JSX.Element {
         const documents = existingDocs ? JSON.parse(existingDocs) : [];
         documents.push(newDocument);
         localStorage.setItem('uploadedDocuments', JSON.stringify(documents));
+        window.dispatchEvent(new Event('storage')); // browsers only tell other tabs
 
         return { success: true };
       } else {
@@ -294,6 +295,7 @@ function Upload(): JSX.Element {
           }));
         const existingDocs = localStorage.getItem('uploadedDocuments');
         localStorage.setItem('uploadedDocuments', JSON.stringify([...(existingDocs ? JSON.parse(existingDocs) : []), ...newDocuments]));
+        window.dispatchEvent(new Event('storage')); // browsers only tell other tabs
 
       } else {
         setUploadStage('error');

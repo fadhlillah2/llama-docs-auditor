@@ -180,8 +180,8 @@ a#send-it {
 
   .side_menu {
     width: 100% !important;
-    height: auto !important;
-    min-height: 120px !important;
+    height: 100vh !important;
+    height: 100dvh !important;
     order: 2 !important;
   }
 
@@ -777,6 +777,10 @@ textarea {
   }
 }
 
+.mobile-menu-toggle {
+  display: none; /* Hidden by default, shown only on mobile */
+}
+
 /* Enhanced Responsive adjustments */
 @media (max-width: 768px) {
   .side_menu {
@@ -899,10 +903,6 @@ textarea {
       opacity: 1;
     }
   }
-}
-
-.mobile-menu-toggle {
-  display: none; /* Hidden by default, shown only on mobile */
 }
 
 /* Tablet optimizations */
@@ -3515,9 +3515,6 @@ a.close-chat {
   text-align: left;
   cursor: pointer;
   transition: all 0.2s ease;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .suggestion-item:hover {

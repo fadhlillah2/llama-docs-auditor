@@ -82,4 +82,62 @@ describe('Sending a question', () => {
     expect(await screen.findByText('The language model did not answer.')).toBeInTheDocument()
     expect(bubbles('left_bubble')).toEqual([])
   })
+
+  describe('with the focus in the question box', () => {
+    const input = () => screen.getByLabelText('Chat input')
+    const type = (value) => fireEvent.change(input(), { target: { value } })
+    const enter = () => fireEvent.keyPress(input(), { key: 'Enter', charCode: 13 })
+    // jsdom does not move the focus on a click, so check that the press is told not to
+    const press = (element) => {
+      expect(fireEvent.mouseDown(element)).toBe(false)
+      fireEvent.click(element)
+    }
+
+    let reply
+    beforeEach(() => {
+      askQuestion.mockReturnValueOnce(new Promise((resolve, reject) => { reply = { resolve, reject } }))
+      input().focus()
+    })
+
+    test.each([
+      ['Enter', () => { type('q1'); enter() }],
+      ['the send button', () => { type('q1'); press(screen.getByLabelText('Send message')) }],
+      ['a suggestion', () => press(screen.getAllByText('What are the payment terms?')[0])],
+      ['a quick question', () => press(screen.getAllByText('What are the payment terms?')[1])],
+    ])('%s keeps the focus and what is typed before the answer', async (_, send) => {
+      send()
+      expect(input()).toBeEnabled()
+      type('next')
+      reply.resolve(answer('In 30 days'))
+      await waitFor(() => expect(bubbles('left_bubble')).toEqual(['In 30 days']))
+      expect(input()).toHaveFocus()
+      expect(input()).toHaveValue('next')
+    })
+
+    test('what is typed survives an error and Try Again', async () => {
+      type('q1')
+      enter()
+      expect(input()).toBeEnabled()
+      type('next')
+      reply.reject(failure)
+      const retry = await screen.findByText('Try Again')
+      expect(input()).toHaveFocus()
+      expect(input()).toHaveValue('next')
+      fireEvent.click(retry)
+      await waitFor(() => expect(bubbles('left_bubble')).toEqual(['In 30 days']))
+      expect(input()).toHaveValue('next')
+    })
+
+    test('a second question waits for the first answer', async () => {
+      type('q1')
+      enter()
+      type('q2')
+      enter()
+      press(screen.getByLabelText('Send message'))
+      expect(askQuestion).toHaveBeenCalledTimes(1)
+      reply.resolve(answer('In 30 days'))
+      await waitFor(() => expect(bubbles('left_bubble')).toEqual(['In 30 days']))
+      expect(bubbles('right_bubble')).toEqual(['q1'])
+    })
+  })
 })
