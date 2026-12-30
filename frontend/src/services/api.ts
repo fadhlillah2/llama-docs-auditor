@@ -1,11 +1,14 @@
 import axios, { AxiosResponse } from 'axios';
 
-// Base API configuration
-const API_BASE_URL = 'http://127.0.0.1:8081';
+// Browsers treat localhost and 127.0.0.1 as different sites and drop the session cookie
+// between them, so the API is called on the hostname the page was opened with
+const API_HOST = typeof window === 'undefined' ? '127.0.0.1' : window.location.hostname;
+const API_BASE_URL = `http://${API_HOST}:8081`;
 
 // Create axios instance with default configuration
 const api = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   timeout: 300000, // 5 minutes for RAG processing
   headers: {
     'Content-Type': 'application/json',
@@ -278,7 +281,7 @@ export class ApiService {
     onProgress?: (status: string, message: string) => void,
     interval: number = 2000,
     maxAttempts: number = 60
-  ): Promise<{ status: string; session_info?: SessionInfo }> {
+  ): Promise<{ status: string; message?: string; session_info?: SessionInfo }> {
     let attempts = 0;
 
     while (attempts < maxAttempts) {
@@ -294,14 +297,19 @@ export class ApiService {
           return { status: 'completed', session_info };
         }
 
-        if (status === 'error' || status === 'session_expired') {
-          return { status: 'error' };
+        if (status === 'failed') {
+          return { status: 'error', message };
         }
 
         // Wait before next poll
         await new Promise(resolve => setTimeout(resolve, interval));
         attempts++;
-      } catch (error) {
+      } catch (error: any) {
+        // 404 means the session is gone, so asking again cannot succeed
+        if (error.response?.status === 404) {
+          return { status: 'error', message: error.response.data.message };
+        }
+
         console.error('Error polling status:', error);
         attempts++;
 
@@ -341,7 +349,7 @@ export class ApiService {
       }
 
       // Monitor processing
-      await this.pollProcessingStatus((status, message) => {
+      const processing = await this.pollProcessingStatus((status, message) => {
         if (onProgress) {
           const progress = status === 'ready' ? 90 :
                          status === 'processing' ? 60 :
@@ -350,6 +358,10 @@ export class ApiService {
         }
       });
 
+      if (processing.status === 'error') {
+        return { success: false, error: processing.message || 'Processing failed' };
+      }
+
       if (onProgress) {
         onProgress({ stage: 'completed', message: 'Document processed successfully', progress: 100 });
       }
@@ -357,7 +369,7 @@ export class ApiService {
       return { success: true, session_id };
 
     } catch (error: any) {
-      const errorMessage = error.response?.data?.error || error.message || 'Processing failed';
+      const errorMessage = error.response?.data?.message || error.message || 'Processing failed';
       return { success: false, error: errorMessage };
     }
   }
@@ -413,7 +425,7 @@ export class ApiService {
       }
 
       // Monitor processing
-      await this.pollProcessingStatus((status, message) => {
+      const processing = await this.pollProcessingStatus((status, message) => {
         if (onProgress) {
           const progress = status === 'ready' ? 95 :
                          status === 'processing' ? 70 :
@@ -427,6 +439,10 @@ export class ApiService {
           });
         }
       });
+
+      if (processing.status === 'error') {
+        return { success: false, error: processing.message || 'Batch processing failed' };
+      }
 
       if (onProgress) {
         const successRate = (batch_results.files_processed / batch_results.total_files) * 100;
@@ -447,7 +463,7 @@ export class ApiService {
       };
 
     } catch (error: any) {
-      const errorMessage = error.response?.data?.error || error.message || 'Batch processing failed';
+      const errorMessage = error.response?.data?.message || error.message || 'Batch processing failed';
       return { success: false, error: errorMessage };
     }
   }

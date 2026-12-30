@@ -1160,6 +1160,13 @@ def get_status():
             session_obj = session_manager.sessions.get(session_id)
             is_ready = session_obj and session_obj.qa_chain is not None
         
+        if session_info['error'] and not is_ready:
+            return jsonify({
+                'status': 'failed',
+                'message': session_info['error'],
+                'session_info': session_info
+            }), 200
+
         return jsonify({
             'status': 'ready' if is_ready else 'processing',
             'message': 'QA system ready' if is_ready else 'Still processing document...',
@@ -1597,10 +1604,6 @@ def upload_batch_files():
                 "status": 'failed'
             }), 400
 
-        # Get current configuration
-        config = get_config()
-        upload_dir = config.get_upload_dir()
-
         # Ensure upload directory exists
         os.makedirs(upload_dir, exist_ok=True)
 
@@ -1620,6 +1623,10 @@ def upload_batch_files():
                 counter += 1
 
             file.save(file_path)
+            if not validate_file_content(file_path, filename):
+                os.remove(file_path)
+                invalid_files.append(file.filename)
+                continue
             file_paths.append(file_path)
 
             file_info.append({
@@ -1627,6 +1634,12 @@ def upload_batch_files():
                 'size': os.path.getsize(file_path),
                 'type': filename.rsplit('.', 1)[1].lower() if '.' in filename else 'unknown'
             })
+
+        if not file_paths:
+            return jsonify({
+                "message": f'File content does not match the file type: {", ".join(invalid_files[:5])}',
+                "status": 'failed'
+            }), 400
 
         print(f"📁 Batch upload: {len(file_paths)} files saved")
 
@@ -1639,43 +1652,28 @@ def upload_batch_files():
             result = batch_pipeline.pipeline()
 
             if not result.get('success'):
-                raise ValueError(f"Batch processing failed: {result.get('error', 'Unknown error')}")
+                raise ValueError(result.get('error', 'Unknown error'))
 
-            # Generate session ID
-            session_id = f"batch_session_{secrets.token_urlsafe(16)}"
+            user_id = sanitize_user_input(request.headers.get('X-User-ID', 'anonymous'), max_length=50) or 'anonymous'
+            session_id = session_manager.create_session(file_paths[0], user_id, result['qa_chain'])
+            session['rag_session_id'] = session_id
 
-            # Store session data
-            session[session_id] = {
-                'qa_chain': result['qa_chain'],
-                'file_info': file_info,
-                'upload_time': datetime.now(),
-                'batch_results': result.get('processing_results', {}),
-                'document_count': result.get('document_count', 0),
-                'failed_files': result.get('failed_files', [])
-            }
-
-            session_manager.create_session(session_id, result['qa_chain'], {
-                'file_info': file_info,
-                'processing_results': result.get('processing_results', {}),
-                'failed_files': result.get('failed_files', []),
-                'total_files': result.get('total_files', 0),
-                'files_processed': result.get('files_processed', 0)
-            })
-
-            print(f"✅ Batch session created: {session_id}")
+            print(f"✅ Batch session created: {session_id[:8]}...")
 
             return jsonify({
-                "message": f"Successfully processed {len(file_paths)} files in batch mode",
-                "session_id": session_id,
+                "message": f"Successfully processed {result['files_processed']} of {len(files)} files in batch mode",
+                "session_id": session_id[:8] + '...',
                 "status": 'success',
                 "file_info": file_info,
                 "batch_results": {
-                    "total_files": result.get('total_files', 0),
-                    "files_processed": result.get('files_processed', 0),
-                    "failed_files": result.get('failed_files', []),
-                    "document_count": result.get('document_count', 0),
-                    "processing_time": result.get('processing_time', 0),
-                    "processing_results": result.get('processing_results', {})
+                    "total_files": len(files),
+                    "files_processed": result['files_processed'],
+                    "failed_files": invalid_files + [os.path.basename(path) for path in result['failed_files']],
+                    "document_count": result['document_count'],
+                    "processing_time": result['processing_time'],
+                    "processing_results": {
+                        os.path.basename(path): details for path, details in result['processing_results'].items()
+                    }
                 }
             }), 200
 
@@ -1756,7 +1754,12 @@ def query_endpoint():
         if not qa_chain:
             # Check if session exists but QA chain is still processing
             session_info = session_manager.get_session_info(session_id)
-            if session_info:
+            if session_info and session_info['error']:
+                return jsonify({
+                    'error': session_info['error'],
+                    'status': 'failed'
+                }), 400
+            elif session_info:
                 return jsonify({
                     'error': 'Document is still being processed. Please wait a moment and try again.',
                     'status': 'processing'

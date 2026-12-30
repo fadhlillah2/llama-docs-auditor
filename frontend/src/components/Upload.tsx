@@ -4,10 +4,7 @@ import Swal from 'sweetalert2';
 import { DocumentProcessingLoader, UploadProgressIndicator } from "../components/LoadingSpinner";
 import EnhancedProgressIndicator from "../components/EnhancedProgressIndicator";
 import ApiService from "../services/api";
-import type {
-  UploadResponse,
-  NotificationConfig
-} from "../types/api";
+import type { NotificationConfig } from "../types/api";
 
 
 interface DocumentPreview {
@@ -238,6 +235,7 @@ function Upload(): JSX.Element {
   const processUploadQueue = async (files: File[]): Promise<void> => {
     let successfulUploads = 0;
     let failedUploads = 0;
+    let lastError = '';
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
@@ -256,6 +254,7 @@ function Upload(): JSX.Element {
           successfulUploads++;
         } else {
           failedUploads++;
+          lastError = `${file.name}: ${result.error}`;
         }
       } catch (error) {
         failedUploads++;
@@ -282,9 +281,9 @@ function Upload(): JSX.Element {
       });
       setUploadStatus(`✅ All ${totalFiles} files uploaded successfully!`);
     } else if (successfulUploads > 0) {
-      setUploadStatus(`⚠️ ${successfulUploads}/${totalFiles} files uploaded successfully`);
+      setUploadStatus(`⚠️ ${successfulUploads}/${totalFiles} files uploaded successfully. ${lastError}`);
     } else {
-      setUploadStatus(`❌ Failed to upload all ${totalFiles} files`);
+      setUploadStatus(`❌ Failed to upload all ${totalFiles} files. ${lastError}`);
     }
 
     setUploadStage('complete');
@@ -460,6 +459,8 @@ function Upload(): JSX.Element {
         setCurrentUploadIndex(0);
         await processUploadQueue(files);
       }
+      setShowEnhancedProgress(false);
+      setIsUploading(false);
       return;
     }
 
@@ -496,83 +497,33 @@ function Upload(): JSX.Element {
     setUploadProgress(10);
 
     try {
-      // Create FormData with processing options
-      const formData = new FormData();
-      formData.append('file', selectedFile);
-      formData.append('processingOptions', JSON.stringify(processingOptions));
+      const result = await uploadSingleFile(selectedFile);
+      if (!result.success) {
+        throw new Error(result.error || 'Upload failed');
+      }
 
-      // Simulate upload progress
-      const progressInterval = setInterval(() => {
-        setUploadProgress(prev => {
-          if (prev < 60) return prev + 10;
-          return prev;
-        });
-      }, 200);
+      setUploadProgress(100);
+      setUploadStage('complete');
+      setUploadStatus(`✅ File uploaded successfully! Session ID: ${ApiService.getCurrentSessionId()}`);
 
-      const response = await fetch("http://127.0.0.1:8081/upload_file", {
-        method: "POST",
-        body: formData,
+      showSwalNotification({
+        title: "File uploaded successfully!",
+        text: "You can now chat with your document using the chat interface.",
+        icon: "success",
+        toast: true,
+        timer: 5000,
+        position: 'top-right',
+        timerProgressBar: true,
+        showConfirmButton: false,
       });
 
-      clearInterval(progressInterval);
-      setUploadProgress(70);
-      setUploadStage('processing');
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      // Simulate processing time
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      setUploadProgress(95);
-
-      const data: UploadResponse = await response.json();
-      console.log("Upload response:", data);
-
-      if (data.status === 'success') {
-        setUploadProgress(100);
-        setUploadStage('complete');
-
-        const successMessage = `✅ File uploaded successfully! Session ID: ${data.session_id?.substring(0, 8)}...`;
-        setUploadStatus(successMessage);
-
-        // Save to localStorage for DocumentManager
-        const newDocument = {
-          id: data.session_id || `doc-${Date.now()}`,
-          fileName: currentFileName,
-          fileSize: selectedFile.size,
-          uploadDate: new Date().toISOString(),
-          status: 'processed' as const,
-          sessionId: data.session_id,
-          fileType: selectedFile.type || 'application/octet-stream'
-        };
-
-        const existingDocs = localStorage.getItem('uploadedDocuments');
-        const documents = existingDocs ? JSON.parse(existingDocs) : [];
-        documents.push(newDocument);
-        localStorage.setItem('uploadedDocuments', JSON.stringify(documents));
-
-        showSwalNotification({
-          title: "File uploaded successfully!",
-          text: "You can now chat with your document using the chat interface.",
-          icon: "success",
-          toast: true,
-          timer: 5000,
-          position: 'top-right',
-          timerProgressBar: true,
-          showConfirmButton: false,
-        });
-
-        // Clear previews and reset after a short delay
-        setTimeout(() => {
-          clearAllPreviews();
-          setUploadProgress(0);
-          setUploadStage('uploading');
-          setFileName('');
-        }, 2000);
-      } else {
-        throw new Error(data.message || 'Upload failed');
-      }
+      // Clear previews and reset after a short delay
+      setTimeout(() => {
+        clearAllPreviews();
+        setUploadProgress(0);
+        setUploadStage('uploading');
+        setFileName('');
+      }, 2000);
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       console.error("Error uploading the file:", error);
@@ -591,6 +542,7 @@ function Upload(): JSX.Element {
         showConfirmButton: false,
       });
     } finally {
+      setShowEnhancedProgress(false);
       setIsUploading(false);
     }
   };

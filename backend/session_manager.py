@@ -25,6 +25,8 @@ except ImportError as e:
     # Fallback - will be handled later
     RAGPipeline = None
 
+SETUP_FAILED_MESSAGE = "The document could not be prepared for questions. Please try uploading it again."
+
 @dataclass
 class SessionData:
     """Data structure for session information."""
@@ -35,6 +37,7 @@ class SessionData:
     last_accessed: datetime
     query_count: int = 0
     performance_stats: Dict[str, Any] = None
+    error: Optional[str] = None  # why processing failed, shown to the user
     
     def __post_init__(self):
         if self.performance_stats is None:
@@ -59,8 +62,8 @@ class SessionManager:
         self._start_cleanup_thread()
         print(f"✓ SessionManager initialized with {session_timeout_minutes}min timeout")
     
-    def create_session(self, file_path: str, user_identifier: str = None) -> str:
-        """Create a new session for document processing."""
+    def create_session(self, file_path: str, user_identifier: str = None, qa_chain: Any = None) -> str:
+        """Create a new session, already initialized when a qa_chain is given."""
         with self.lock:
             try:
                 # Generate session ID
@@ -80,7 +83,7 @@ class SessionManager:
                 # Create new session
                 session_data = SessionData(
                     session_id=session_id,
-                    qa_chain=None,
+                    qa_chain=qa_chain,
                     file_path=file_path,
                     created_at=datetime.now(),
                     last_accessed=datetime.now()
@@ -118,6 +121,7 @@ class SessionManager:
                 # Verify file exists before processing
                 if not os.path.exists(session.file_path):
                     print(f"❌ File not found: {session.file_path}")
+                    session.error = SETUP_FAILED_MESSAGE
                     return False
 
                 print(f"📁 Using file path: {session.file_path}")
@@ -132,6 +136,7 @@ class SessionManager:
                 qa_chain = rag_pipeline.qa_chain()
                 if qa_chain is None:
                     print(f"❌ Failed to create QA chain for session: {session_id[:8]}...")
+                    session.error = rag_pipeline.error or SETUP_FAILED_MESSAGE
                     return False
 
                 # Store QA chain in session
@@ -145,6 +150,7 @@ class SessionManager:
                 print(f"❌ Failed to initialize QA chain for session {session_id[:8]}...: {e}")
                 import traceback
                 traceback.print_exc()  # Print full traceback for debugging
+                session.error = SETUP_FAILED_MESSAGE
                 return False
     
     def get_qa_chain(self, session_id: str) -> Optional[Any]:
@@ -200,6 +206,7 @@ class SessionManager:
                 'query_count': session.query_count,
                 'performance_stats': session.performance_stats.copy(),
                 'is_initialized': session.qa_chain is not None,
+                'error': session.error,
                 'expires_at': (session.last_accessed + self.session_timeout).isoformat()
             }
     

@@ -14,6 +14,11 @@ load_dotenv()
 GROQ_MODEL_NAME = os.getenv('GROQ_MODEL_NAME', 'llama-3.3-70b-versatile')
 load_dotenv(find_dotenv())
 
+NO_TEXT_MESSAGE = (
+    "No text could be read from this document. "
+    "If it is a scan or an image, try a clearer copy or a file with selectable text."
+)
+
 class RAGPipeline:
     def __init__(self,
                  uploaded_file,
@@ -21,6 +26,7 @@ class RAGPipeline:
                  ):
         self.uploaded_file = uploaded_file
         self.vector_db_path = vector_db_path
+        self.error = None  # reason to show the user when qa_chain() returns None
 
     def pipeline(self):
         print("\n" + "="*80, flush=True)
@@ -40,7 +46,9 @@ class RAGPipeline:
             print("📥 Loading documents...", flush=True)
             documents = self._load_documents_with_retry()
             if not documents:
-                raise ValueError("No documents could be loaded")
+                # The fallback pipeline would only reload the same unreadable file
+                self.error = NO_TEXT_MESSAGE
+                return None
             print(f"✓ Loaded {len(documents)} documents", flush=True)
 
             # Chunk documents for better retrieval - optimized for contracts
@@ -83,7 +91,8 @@ class RAGPipeline:
             try:
                 print(f"📖 Attempt {attempt + 1}/{max_retries} to load document...", flush=True)
                 loader = LoadDocuments(self.uploaded_file)
-                documents = loader.load_document()
+                # Scanned PDFs and blank files load as pages without any text
+                documents = [doc for doc in loader.load_document() if doc.page_content.strip()]
                 if documents:
                     print(f"✓ Successfully loaded {len(documents)} pages/sections", flush=True)
                     return documents
@@ -279,40 +288,38 @@ class BatchRAGPipeline:
                         print(f"✗ Exception processing {os.path.basename(file_path)}: {e}")
 
             if not all_documents:
-                raise ValueError("No documents could be loaded from any files")
+                raise ValueError(NO_TEXT_MESSAGE)
 
             print(f"✓ Total documents loaded: {len(all_documents)}", flush=True)
 
             # Chunk all documents together
             print("📝 Chunking documents...", flush=True)
-            chunks = self._chunk_documents_with_validation(all_documents)
+            steps = RAGPipeline(self.uploaded_files, self.vector_db_path)
+            chunks = steps._chunk_documents_with_validation(all_documents)
             if not chunks:
                 raise ValueError("Document chunking failed")
             print(f"✓ Created {len(chunks)} optimized chunks for contracts", flush=True)
 
             # Create embeddings
             print("🧠 Creating embeddings...", flush=True)
-            embedding_creator = EmbeddingsCreator()
-            embedding_creator.create_embeddings(chunks)
-            print(f"✓ Embeddings created for {len(chunks)} chunks", flush=True)
+            embedding_creator = steps._initialize_embeddings_with_retry()
 
             # Setup retriever
             print("🔍 Setting up retriever...", flush=True)
-            retriever = Retriever(self.vector_db_path)
-            retriever.create_vector_store(chunks)
-            retriever.setup_retriever()
+            retriever = steps._create_retriever_with_prewarm(chunks, embedding_creator)
+            if not retriever:
+                raise ValueError("Retriever creation failed")
             print("✓ Retriever setup complete", flush=True)
 
             # Initialize chat model
             print("💬 Initializing chat model...", flush=True)
-            chat_model = ChatModel()
-            chat_model.load_model()
+            chat_model = ChatModel(GROQ_MODEL_NAME).initialize_chat_model()
             print("✓ Chat model initialized", flush=True)
 
             # Create conversation chain
             print("🔗 Creating conversation chain...", flush=True)
-            conversation_chain = ConversationChain(chat_model, retriever)
-            qa_chain = conversation_chain.create_chain()
+            conversation_chain = ConversationChain(model_name=GROQ_MODEL_NAME)
+            qa_chain = conversation_chain.create_retrieval_qa_chain(chat_model, retriever)
             print("✓ Conversation chain created", flush=True)
 
             end_time = time.time()
@@ -358,13 +365,12 @@ class BatchRAGPipeline:
                 }
 
             # Load documents
-            loader = LoadDocuments(file_path)
-            documents = loader.load_document()
+            documents = RAGPipeline(file_path, self.vector_db_path)._load_documents_with_retry()
 
             if not documents:
                 return {
                     'success': False,
-                    'error': 'No documents could be loaded',
+                    'error': NO_TEXT_MESSAGE,
                     'documents': []
                 }
 
@@ -397,8 +403,3 @@ class BatchRAGPipeline:
                 'error': str(e),
                 'documents': []
             }
-
-    def _chunk_documents_with_validation(self, documents):
-        """Re-use the chunking logic from the main pipeline."""
-        chunker = ChunkDocuments()
-        return chunker.chunk_documents(documents)
