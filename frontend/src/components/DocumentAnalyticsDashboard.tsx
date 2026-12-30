@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   DocumentTextIcon,
   ChartBarIcon,
@@ -7,10 +7,8 @@ import {
   CheckCircleIcon,
   ClockIcon,
   ShareIcon,
-  ArrowDownTrayIcon,
   EyeIcon,
   CurrencyDollarIcon,
-  ScaleIcon,
   CalendarIcon,
   UserGroupIcon
 } from '@heroicons/react/24/outline';
@@ -32,8 +30,6 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
   const [analytics, setAnalytics] = useState<DocumentCounts | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedTimeRange, setSelectedTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
-  const [activeTab, setActiveTab] = useState<'overview' | 'comparison'>('overview');
   const [refreshing, setRefreshing] = useState(false);
 
   // Load real analytics data from API
@@ -47,13 +43,10 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
 
     } catch (error: any) {
       console.error('Failed to load analytics data:', error);
-      setError(error.response?.data?.error || 'Failed to load analytics data');
+      setError('The server could not provide these numbers. They come from the document list saved in this browser.');
 
       // Fall back to localStorage data if API fails
-      const localData = getLocalAnalyticsData();
-      if (localData) {
-        setAnalytics(localData);
-      }
+      setAnalytics(getLocalAnalyticsData());
     } finally {
       setLoading(false);
     }
@@ -96,7 +89,7 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
   // Load analytics on component mount
   useEffect(() => {
     loadAnalyticsData();
-  }, [selectedTimeRange]);
+  }, []);
 
   if (loading) {
     return (
@@ -150,161 +143,101 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
               </svg>
               Refresh
             </button>
-
-            {/* Time Range Selector */}
-            <select
-              value={selectedTimeRange}
-              onChange={(e) => setSelectedTimeRange(e.target.value as '7d' | '30d' | '90d')}
-              className="text-sm border border-gray-300 rounded-md px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-cyan-500"
-            >
-              <option value="7d">Last 7 days</option>
-              <option value="30d">Last 30 days</option>
-              <option value="90d">Last 90 days</option>
-            </select>
-
-            {/* Export Button */}
-            <button className="inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50">
-              <ArrowDownTrayIcon className="w-4 h-4 mr-1" />
-              Export
-            </button>
           </div>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200">
-        <nav className="flex space-x-8 px-6" aria-label="Tabs">
-          {['overview', 'comparison'].map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab as any)}
-              className={`py-4 px-1 border-b-2 font-medium text-sm capitalize ${
-                activeTab === tab
-                  ? 'border-cyan-500 text-cyan-600'
-                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
-        </nav>
-      </div>
-
       <div className="p-6">
-        <AnimatePresence mode="wait">
-          {activeTab === 'overview' && (
+        {error && <p role="alert" className="text-sm text-yellow-700 mb-4">{error}</p>}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+        >
+          {/* KPI Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <motion.div
-              key="overview"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              transition={{ delay: 0.1 }}
+              className="bg-gradient-to-br from-blue-50 to-blue-100 p-4 rounded-lg border border-blue-200"
             >
-              {/* KPI Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                <motion.div
-                  initial={{ scale: 0.95 }}
-                  animate={{ scale: 1 }}
-                  transition={{ delay: 0.1 }}
-                  className="bg-gradient-to-br from-blue-50 to-blue-100 p-4 rounded-lg border border-blue-200"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-blue-600 text-sm font-medium">Total Documents</p>
-                      <p className="text-2xl font-bold text-blue-900">{analytics.total_documents}</p>
-                    </div>
-                    <DocumentTextIcon className="w-8 h-8 text-blue-500" />
-                  </div>
-                </motion.div>
-
-                <motion.div
-                  initial={{ scale: 0.95 }}
-                  animate={{ scale: 1 }}
-                  transition={{ delay: 0.2 }}
-                  className="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-lg border border-green-200"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-green-600 text-sm font-medium">Processed</p>
-                      <p className="text-2xl font-bold text-green-900">{analytics.processed_documents}</p>
-                    </div>
-                    <CheckCircleIcon className="w-8 h-8 text-green-500" />
-                  </div>
-                </motion.div>
-
-                <motion.div
-                  initial={{ scale: 0.95 }}
-                  animate={{ scale: 1 }}
-                  transition={{ delay: 0.3 }}
-                  className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg border border-purple-200"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-purple-600 text-sm font-medium">Processing</p>
-                      <p className="text-2xl font-bold text-purple-900">{analytics.processing_documents}</p>
-                    </div>
-                    <ClockIcon className="w-8 h-8 text-purple-500" />
-                  </div>
-                </motion.div>
-
-                <motion.div
-                  initial={{ scale: 0.95 }}
-                  animate={{ scale: 1 }}
-                  transition={{ delay: 0.4 }}
-                  className="bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-lg border border-red-200"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-red-600 text-sm font-medium">Failed</p>
-                      <p className="text-2xl font-bold text-red-900">{analytics.failed_documents}</p>
-                    </div>
-                    <ExclamationTriangleIcon className="w-8 h-8 text-red-500" />
-                  </div>
-                </motion.div>
-              </div>
-
-              {/* Document Types Distribution */}
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-gray-900 mb-4">Document Types</h4>
-                <div className="space-y-3">
-                  {Object.entries(analytics.documents_by_type).map(([type, count]) => (
-                    <div key={type} className="flex items-center justify-between">
-                      <span className="text-sm text-gray-600">{type}</span>
-                      <div className="flex items-center">
-                        <div className="w-24 bg-gray-200 rounded-full h-2 mr-3">
-                          <div
-                            className="bg-cyan-500 h-2 rounded-full"
-                            style={{ width: `${analytics.total_documents ? (count / analytics.total_documents) * 100 : 0}%` }}
-                          ></div>
-                        </div>
-                        <span className="text-sm font-medium text-gray-900">{count}</span>
-                      </div>
-                    </div>
-                  ))}
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-blue-600 text-sm font-medium">Total Documents</p>
+                  <p className="text-2xl font-bold text-blue-900">{analytics.total_documents}</p>
                 </div>
+                <DocumentTextIcon className="w-8 h-8 text-blue-500" />
               </div>
             </motion.div>
-          )}
 
-          {activeTab === 'comparison' && (
             <motion.div
-              key="comparison"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              transition={{ delay: 0.2 }}
+              className="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-lg border border-green-200"
             >
-              <div className="text-center py-8">
-                <ScaleIcon className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                <h4 className="text-lg font-medium text-gray-900 mb-2">Document Comparison</h4>
-                <p className="text-gray-500 mb-4">Compare multiple documents to identify differences and similarities</p>
-                <button className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded text-white bg-cyan-600 hover:bg-cyan-700">
-                  Select Documents to Compare
-                </button>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-green-600 text-sm font-medium">Processed</p>
+                  <p className="text-2xl font-bold text-green-900">{analytics.processed_documents}</p>
+                </div>
+                <CheckCircleIcon className="w-8 h-8 text-green-500" />
               </div>
             </motion.div>
-          )}
-        </AnimatePresence>
+
+            <motion.div
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              transition={{ delay: 0.3 }}
+              className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg border border-purple-200"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-purple-600 text-sm font-medium">Processing</p>
+                  <p className="text-2xl font-bold text-purple-900">{analytics.processing_documents}</p>
+                </div>
+                <ClockIcon className="w-8 h-8 text-purple-500" />
+              </div>
+            </motion.div>
+
+            <motion.div
+              initial={{ scale: 0.95 }}
+              animate={{ scale: 1 }}
+              transition={{ delay: 0.4 }}
+              className="bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-lg border border-red-200"
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-red-600 text-sm font-medium">Failed</p>
+                  <p className="text-2xl font-bold text-red-900">{analytics.failed_documents}</p>
+                </div>
+                <ExclamationTriangleIcon className="w-8 h-8 text-red-500" />
+              </div>
+            </motion.div>
+          </div>
+
+          {/* Document Types Distribution */}
+          <div className="bg-gray-50 p-4 rounded-lg">
+            <h4 className="text-sm font-medium text-gray-900 mb-4">Document Types</h4>
+            <div className="space-y-3">
+              {Object.entries(analytics.documents_by_type).map(([type, count]) => (
+                <div key={type} className="flex items-center justify-between">
+                  <span className="text-sm text-gray-600">{type}</span>
+                  <div className="flex items-center">
+                    <div className="w-24 bg-gray-200 rounded-full h-2 mr-3">
+                      <div
+                        className="bg-cyan-500 h-2 rounded-full"
+                        style={{ width: `${analytics.total_documents ? (count / analytics.total_documents) * 100 : 0}%` }}
+                      ></div>
+                    </div>
+                    <span className="text-sm font-medium text-gray-900">{count}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </motion.div>
       </div>
     </div>
   );

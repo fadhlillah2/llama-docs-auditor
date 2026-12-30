@@ -364,6 +364,7 @@ export class ApiService {
     success: boolean;
     session_id?: string;
     error?: string;
+    file_info?: BatchUploadResponse['file_info'];
     batch_results?: any;
   }> {
     try {
@@ -379,7 +380,7 @@ export class ApiService {
 
       // Upload documents in batch
       const uploadResponse = await this.uploadBatchDocuments(files);
-      const { session_id, status, batch_results } = uploadResponse.data;
+      const { session_id, status, file_info, batch_results } = uploadResponse.data;
 
       if (status !== 'success') {
         return { success: false, error: 'Batch upload failed' };
@@ -431,6 +432,7 @@ export class ApiService {
       return {
         success: true,
         session_id,
+        file_info,
         batch_results
       };
 

@@ -41,7 +41,7 @@ const EnhancedProgressIndicator: React.FC<EnhancedProgressIndicatorProps> = ({
     {
       id: 'upload',
       name: 'Upload Document',
-      description: 'Securingly uploading your file to encrypted storage',
+      description: 'Uploading your file to the server',
       icon: <CloudArrowUpIcon className="w-5 h-5" />,
       estimatedTime: '2-5 seconds',
       status: 'pending',

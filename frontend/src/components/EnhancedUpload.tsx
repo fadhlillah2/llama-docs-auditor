@@ -26,13 +26,6 @@ interface DocumentPreview {
   validationError?: string;
 }
 
-interface ProcessingOptions {
-  extractClauses: boolean;
-  identifyRisks: boolean;
-  checkCompliance: boolean;
-  generateSummary: boolean;
-}
-
 const EnhancedUpload: React.FC = () => {
   const router = useRouter();
   const { addError, showSuccess, showWarning } = useErrorHandler();
@@ -50,14 +43,6 @@ const EnhancedUpload: React.FC = () => {
   const [showEnhancedProgress, setShowEnhancedProgress] = useState<boolean>(false);
   const [currentProcessingFile, setCurrentProcessingFile] = useState<File | null>(null);
   const [enableMultiUpload, setEnableMultiUpload] = useState<boolean>(false);
-
-  // Processing options
-  const [processingOptions, setProcessingOptions] = useState<ProcessingOptions>({
-    extractClauses: true,
-    identifyRisks: true,
-    checkCompliance: true,
-    generateSummary: false
-  });
 
   // Utility functions
   const formatFileSize = (bytes: number): string => {

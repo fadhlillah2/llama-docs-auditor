@@ -4,7 +4,6 @@ interface ShortcutHandlers {
   onSearch?: () => void;
   onNewChat?: () => void;
   onSave?: () => void;
-  onToggleSuggestions?: () => void;
   onUpload?: () => void;
   onDocuments?: () => void;
   onAnalytics?: () => void;
@@ -53,13 +52,6 @@ const useKeyboardShortcuts = (handlers: ShortcutHandlers) => {
         }
         break;
 
-      case '/':
-        if (isCtrl && !shiftKey && !altKey) {
-          handlers.onToggleSuggestions?.();
-          shouldPreventDefault = true;
-        }
-        break;
-
       case 'u':
         if (isCtrl && !shiftKey && !altKey) {
           handlers.onUpload?.();
@@ -82,7 +74,8 @@ const useKeyboardShortcuts = (handlers: ShortcutHandlers) => {
         break;
 
       case '?':
-        if (!isCtrl && !shiftKey && !altKey) {
+        // Many keyboards need Shift to type a question mark
+        if (!isCtrl && !altKey) {
           handlers.onHelp?.();
           shouldPreventDefault = true;
         }
@@ -101,22 +94,6 @@ const useKeyboardShortcuts = (handlers: ShortcutHandlers) => {
         if (!isCtrl && !shiftKey && !altKey) {
           handlers.onPrevTab?.();
           shouldPreventDefault = true;
-        }
-        break;
-
-      case 'escape':
-        if (!isCtrl && !shiftKey && !altKey) {
-          // Close modals, dropdowns, etc.
-          const modals = document.querySelectorAll('[data-modal="true"]');
-          const dropdowns = document.querySelectorAll('[data-dropdown="true"]');
-
-          modals.forEach(modal => {
-            (modal as HTMLElement).style.display = 'none';
-          });
-
-          dropdowns.forEach(dropdown => {
-            (dropdown as HTMLElement).style.display = 'none';
-          });
         }
         break;
 

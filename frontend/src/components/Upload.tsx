@@ -17,13 +17,6 @@ interface DocumentPreview {
   preview?: string; // For image previews
 }
 
-interface ProcessingOptions {
-  extractClauses: boolean;
-  identifyRisks: boolean;
-  checkCompliance: boolean;
-  generateSummary: boolean;
-}
-
 function Upload(): JSX.Element {
   const router = useRouter();
   const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -32,25 +25,16 @@ function Upload(): JSX.Element {
   const [uploadStage, setUploadStage] = useState<'uploading' | 'processing' | 'complete' | 'error'>('uploading');
   const [fileName, setFileName] = useState<string>('');
   const [enableMultiUpload, setEnableMultiUpload] = useState<boolean>(false);
-  const [enableBatchProcessing, setEnableBatchProcessing] = useState<boolean>(false);
   const [batchResults, setBatchResults] = useState<any>(null);
-  const [uploadQueue, setUploadQueue] = useState<File[]>([]);
-  const [currentUploadIndex, setCurrentUploadIndex] = useState<number>(0);
 
   // Enhanced upload states
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [documentPreviews, setDocumentPreviews] = useState<DocumentPreview[]>([]);
-  const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
 
   // Enhanced progress states
   const [showEnhancedProgress, setShowEnhancedProgress] = useState<boolean>(false);
   const [currentProcessingFile, setCurrentProcessingFile] = useState<File | null>(null);
-  const [processingOptions, setProcessingOptions] = useState<ProcessingOptions>({
-    extractClauses: true,
-    identifyRisks: true,
-    checkCompliance: true,
-    generateSummary: false
-  });
 
   const showSwalNotification = (config: NotificationConfig): void => {
     Swal.fire(config);
@@ -126,24 +110,7 @@ function Upload(): JSX.Element {
     return { isValid: true };
   };
 
-  const handleDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(true);
-  }, []);
-
-  const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(false);
-  }, []);
-
-  const handleDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(false);
-
-    const files = Array.from(e.dataTransfer.files);
+  const selectFiles = (files: File[]): void => {
     const validFiles = files.filter(file => validateFile(file).isValid);
 
     if (validFiles.length === 0) {
@@ -164,11 +131,7 @@ function Upload(): JSX.Element {
     Promise.all(validFiles.map(createDocumentPreview)).then(previews => {
       setDocumentPreviews(previews);
     });
-
-    // Create a new FileList object for valid files
-    const dt = new DataTransfer();
-    validFiles.forEach(file => dt.items.add(file));
-    setSelectedFiles(dt.files);
+    setSelectedFiles(validFiles);
 
     if (validFiles.length !== files.length) {
       const invalidCount = files.length - validFiles.length;
@@ -183,120 +146,45 @@ function Upload(): JSX.Element {
         showConfirmButton: false,
       });
     }
+  };
+
+  const handleDragOver = useCallback((e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+  }, []);
+
+  const handleDrop = useCallback((e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+
+    selectFiles(Array.from(e.dataTransfer.files));
   }, []);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const validFiles = Array.from(files).filter(file => validateFile(file).isValid);
-
-    if (validFiles.length === 0) {
-      showSwalNotification({
-        title: "No valid files",
-        text: "Please select only PDF, DOC, DOCX, or TXT files under 16MB.",
-        icon: "warning",
-        toast: true,
-        timer: 3000,
-        position: 'top-right',
-        timerProgressBar: true,
-        showConfirmButton: false,
-      });
-      return;
-    }
-
-    // Generate previews asynchronously for image files
-    Promise.all(validFiles.map(createDocumentPreview)).then(previews => {
-      setDocumentPreviews(previews);
-    });
-    setSelectedFiles(files);
+    if (e.target.files) selectFiles(Array.from(e.target.files));
   }, []);
 
   const removeDocumentPreview = useCallback((id: string) => {
     setDocumentPreviews(prev => prev.filter(preview => preview.id !== id));
 
-    // Update selected files
-    if (selectedFiles) {
-      const dt = new DataTransfer();
-      const remainingPreviews = documentPreviews.filter(preview => preview.id !== id);
-      remainingPreviews.forEach(preview => dt.items.add(preview.file));
-      setSelectedFiles(dt.files);
-    }
-  }, [selectedFiles, documentPreviews]);
+    setSelectedFiles(prev => prev.filter(file => documentPreviews.find(preview => preview.id === id)?.file !== file));
+  }, [documentPreviews]);
 
   const clearAllPreviews = useCallback(() => {
     setDocumentPreviews([]);
-    setSelectedFiles(null);
+    setSelectedFiles([]);
     // Clear file input
     const fileInput = document.getElementById('formFile') as HTMLInputElement;
     if (fileInput) fileInput.value = '';
   }, []);
-
-  const processUploadQueue = async (files: File[]): Promise<void> => {
-    let successfulUploads = 0;
-    let failedUploads = 0;
-    let lastError = '';
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (!file) continue;
-
-      setCurrentUploadIndex(i);
-      setFileName(file.name);
-
-      // Update overall progress
-      const overallProgress = ((i + 1) / files.length) * 100;
-      setUploadProgress(overallProgress);
-
-      try {
-        const result = await uploadSingleFile(file);
-        if (result.success) {
-          successfulUploads++;
-        } else {
-          failedUploads++;
-          lastError = `${file.name}: ${result.error}`;
-        }
-      } catch (error) {
-        failedUploads++;
-      }
-
-      // Brief pause between uploads
-      if (i < files.length - 1) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-      }
-    }
-
-    // Show summary notification
-    const totalFiles = files.length;
-    if (successfulUploads === totalFiles) {
-      showSwalNotification({
-        title: "All files uploaded successfully!",
-        text: `Successfully uploaded ${successfulUploads} of ${totalFiles} files.`,
-        icon: "success",
-        toast: true,
-        timer: 5000,
-        position: 'top-right',
-        timerProgressBar: true,
-        showConfirmButton: false,
-      });
-      setUploadStatus(`✅ All ${totalFiles} files uploaded successfully!`);
-    } else if (successfulUploads > 0) {
-      setUploadStatus(`⚠️ ${successfulUploads}/${totalFiles} files uploaded successfully. ${lastError}`);
-    } else {
-      setUploadStatus(`❌ Failed to upload all ${totalFiles} files. ${lastError}`);
-    }
-
-    setUploadStage('complete');
-    
-    // Reset after delay
-    setTimeout(() => {
-      setUploadQueue([]);
-      setCurrentUploadIndex(0);
-      setUploadProgress(0);
-      setUploadStage('uploading');
-      setFileName('');
-    }, 3000);
-  };
 
   const uploadSingleFile = async (file: File): Promise<{success: boolean, error?: string}> => {
     try {
@@ -344,6 +232,11 @@ function Upload(): JSX.Element {
 
   const processBatchUpload = async (files: File[]): Promise<void> => {
     try {
+      // The server limits the whole request, not each file
+      if (files.reduce((total, file) => total + file.size, 0) > 16 * 1024 * 1024) {
+        throw new Error('These files add up to more than 16MB. Upload fewer files at a time.');
+      }
+
       setUploadStatus(`📁 Processing ${files.length} files in batch mode...`);
       setShowEnhancedProgress(true);
       setCurrentProcessingFile(files[0]);
@@ -363,8 +256,8 @@ function Upload(): JSX.Element {
         setUploadProgress(100);
         setUploadStage('complete');
 
-        const { files_processed, total_files, processing_time } = result.batch_results || {};
-        const successMessage = `✅ Batch processing complete! ${files_processed}/${total_files} files processed successfully in ${processing_time?.toFixed(1) || 'unknown'}s`;
+        const { files_processed, total_files, processing_time, failed_files, processing_results } = result.batch_results || {};
+        const successMessage = `✅ Batch processing complete! ${files_processed}/${total_files} files processed successfully in ${processing_time?.toFixed(1) || 'unknown'}s${failed_files?.length ? `. Failed: ${failed_files.join(', ')}` : ''}`;
         setUploadStatus(successMessage);
 
         showSwalNotification({
@@ -388,7 +281,19 @@ function Upload(): JSX.Element {
 
         // Save batch results to localStorage
         localStorage.setItem('batch_results', JSON.stringify(result.batch_results));
-        localStorage.setItem('uploadedDocuments', JSON.stringify(result.batch_results?.file_info || []));
+        const newDocuments = (result.file_info || [])
+          .filter(file => processing_results?.[file.filename]?.success)
+          .map(file => ({
+            id: `${result.session_id}-${file.filename}`,
+            fileName: file.filename,
+            fileSize: file.size,
+            uploadDate: new Date().toISOString(),
+            status: 'processed' as const,
+            sessionId: result.session_id,
+            fileType: file.type
+          }));
+        const existingDocs = localStorage.getItem('uploadedDocuments');
+        localStorage.setItem('uploadedDocuments', JSON.stringify([...(existingDocs ? JSON.parse(existingDocs) : []), ...newDocuments]));
 
       } else {
         setUploadStage('error');
@@ -430,7 +335,7 @@ function Upload(): JSX.Element {
     setUploadStage('uploading');
 
     // Use selected files from our enhanced interface
-    const files = selectedFiles ? Array.from(selectedFiles) : [];
+    const files = selectedFiles;
 
     if (files.length === 0) {
       showSwalNotification({
@@ -450,15 +355,7 @@ function Upload(): JSX.Element {
 
     // Handle multiple files
     if (files.length > 1) {
-      if (enableBatchProcessing) {
-        // Use batch processing API
-        await processBatchUpload(files);
-      } else {
-        // Use individual upload queue
-        setUploadQueue(files);
-        setCurrentUploadIndex(0);
-        await processUploadQueue(files);
-      }
+      await processBatchUpload(files);
       setShowEnhancedProgress(false);
       setIsUploading(false);
       return;
@@ -570,31 +467,18 @@ function Upload(): JSX.Element {
                 disabled={isUploading}
               />
               <span className="text-sm text-gray-300">
-                Enable multi-file upload
+                Enable multi-file upload (up to 16MB in total)
               </span>
             </label>
           </div>
           
           {isUploading && (
             <div className="mb-6">
-              {uploadQueue.length > 0 ? (
-                <div className="space-y-2">
-                  <div className="text-sm text-gray-300 text-center">
-                    Uploading file {currentUploadIndex + 1} of {uploadQueue.length}
-                  </div>
-                  <UploadProgressIndicator 
-                    fileName={fileName}
-                    progress={uploadProgress}
-                    status={uploadStage}
-                  />
-                </div>
-              ) : (
-                <UploadProgressIndicator 
-                  fileName={fileName}
-                  progress={uploadProgress}
-                  status={uploadStage}
-                />
-              )}
+              <UploadProgressIndicator
+                fileName={fileName}
+                progress={uploadProgress}
+                status={uploadStage}
+              />
             </div>
           )}
 
@@ -651,77 +535,6 @@ function Upload(): JSX.Element {
                       </button>
                     </div>
                   ))}
-                </div>
-
-                {/* Processing Options */}
-                <div className="mt-4 pt-4 border-t border-gray-600">
-                  <h4 className="text-sm font-medium text-white mb-3">Processing Options:</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={processingOptions.extractClauses}
-                        onChange={(e) => setProcessingOptions(prev => ({ ...prev, extractClauses: e.target.checked }))}
-                        className="w-4 h-4 text-cyan-600 bg-gray-600 border-gray-500 rounded focus:ring-cyan-500"
-                        disabled={isUploading}
-                      />
-                      <span className="text-xs text-gray-300">Extract Clauses</span>
-                    </label>
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={processingOptions.identifyRisks}
-                        onChange={(e) => setProcessingOptions(prev => ({ ...prev, identifyRisks: e.target.checked }))}
-                        className="w-4 h-4 text-cyan-600 bg-gray-600 border-gray-500 rounded focus:ring-cyan-500"
-                        disabled={isUploading}
-                      />
-                      <span className="text-xs text-gray-300">Identify Risks</span>
-                    </label>
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={processingOptions.checkCompliance}
-                        onChange={(e) => setProcessingOptions(prev => ({ ...prev, checkCompliance: e.target.checked }))}
-                        className="w-4 h-4 text-cyan-600 bg-gray-600 border-gray-500 rounded focus:ring-cyan-500"
-                        disabled={isUploading}
-                      />
-                      <span className="text-xs text-gray-300">Check Compliance</span>
-                    </label>
-                    <label className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={processingOptions.generateSummary}
-                        onChange={(e) => setProcessingOptions(prev => ({ ...prev, generateSummary: e.target.checked }))}
-                        className="w-4 h-4 text-cyan-600 bg-gray-600 border-gray-500 rounded focus:ring-cyan-500"
-                        disabled={isUploading}
-                      />
-                      <span className="text-xs text-gray-300">Generate Summary</span>
-                    </label>
-                  </div>
-
-                  {/* Batch Processing Options */}
-                  {documentPreviews.length > 1 && (
-                    <div className="mt-4 pt-4 border-t border-gray-600">
-                      <h4 className="text-sm font-medium text-white mb-3">Batch Processing:</h4>
-                      <label className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={enableBatchProcessing}
-                          onChange={(e) => setEnableBatchProcessing(e.target.checked)}
-                          className="w-4 h-4 text-cyan-600 bg-gray-600 border-gray-500 rounded focus:ring-cyan-500"
-                          disabled={isUploading}
-                        />
-                        <span className="text-xs text-gray-300">
-                          Enable batch processing (faster for multiple files)
-                        </span>
-                      </label>
-                      {enableBatchProcessing && (
-                        <p className="mt-2 text-xs text-gray-400">
-                          📊 Batch mode processes all files simultaneously with enhanced OCR and quality assessment.
-                        </p>
-                      )}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -873,7 +686,7 @@ function Upload(): JSX.Element {
       <EnhancedProgressIndicator
         isActive={showEnhancedProgress}
         fileName={currentProcessingFile?.name}
-        fileType={currentProcessingFile?.type.split('/')[1].toUpperCase() || 'FILE'}
+        fileType={currentProcessingFile?.type.split('/')[1]?.toUpperCase() || 'FILE'}
         fileSize={currentProcessingFile ? `${(currentProcessingFile.size / 1024 / 1024).toFixed(2)} MB` : undefined}
         onComplete={() => {
           setShowEnhancedProgress(false);

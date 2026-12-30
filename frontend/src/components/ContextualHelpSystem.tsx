@@ -109,7 +109,7 @@ export const HelpProvider: React.FC<HelpProviderProps> = ({ children, customTopi
     {
       id: 'upload-multiple',
       title: 'Multiple File Upload',
-      content: 'Enable multi-file upload to process several documents at once. Each document will be analyzed independently and available for questioning.',
+      content: 'Enable multi-file upload to process several documents at once. They are indexed together, so one question can cover all of them. The files can be up to 16MB in total.',
       type: 'help',
       category: 'upload',
       keywords: ['multiple', 'batch', 'several', 'many', 'files']
@@ -145,10 +145,10 @@ export const HelpProvider: React.FC<HelpProviderProps> = ({ children, customTopi
     {
       id: 'chat-sources',
       title: 'Understanding AI Responses',
-      content: 'Each AI response includes source citations showing exactly where the information was found in your document. Click on sources to verify the information.',
+      content: 'Answers are written from the parts of your document that best match the question. They can be wrong, so check important answers against the document itself.',
       type: 'info',
       category: 'chat',
-      keywords: ['sources', 'citations', 'verification', 'accuracy', 'references']
+      keywords: ['sources', 'verification', 'accuracy']
     },
 
     // Analytics Help
@@ -162,14 +162,6 @@ export const HelpProvider: React.FC<HelpProviderProps> = ({ children, customTopi
     },
 
     // Advanced Features
-    {
-      id: 'advanced-mobile',
-      title: 'Mobile Experience',
-      content: 'Use our mobile-optimized interface with full-screen chat, touch gestures, and responsive design for on-the-go contract analysis.',
-      type: 'tip',
-      category: 'advanced',
-      keywords: ['mobile', 'phone', 'tablet', 'touch', 'responsive']
-    },
     {
       id: 'advanced-sessions',
       title: 'Session Management',

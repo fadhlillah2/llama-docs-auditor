@@ -152,11 +152,11 @@ function Message({
             </div>
           )}
 
-          {/* Source Citations */}
+          {/* Pages and sections named in the answer text, not where the search found it */}
           {sources.length > 0 && (
             <div className="mt-3 p-3 bg-gray-800/50 border border-gray-700 rounded-lg">
               <p className="text-xs text-gray-400 font-medium mb-2">
-                📍 Source References:
+                Mentioned in this answer:
               </p>
               <div className="space-y-1">
                 {sources.map((source, index) => (
@@ -229,15 +229,6 @@ function Message({
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
                 </svg>
               </button>
-              <button
-                className="p-1 text-gray-400 hover:text-green-400 transition-colors"
-                title="Good response"
-                onClick={() => console.log('Thumbs up')}
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 2.006L7 11v9m7-10h-2M7 20H5a2 2 0 01-2-2v-6a2 2 0 012-2h2.5" />
-                </svg>
-              </button>
             </div>
           </div>
         )}
@@ -258,15 +249,6 @@ function Message({
           )}
 
           {/* Message status indicators */}
-          {position === "right_bubble" && (
-            <div className="flex items-center space-x-1 text-xs opacity-50">
-              <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" />
-              </svg>
-              <span>Read</span>
-            </div>
-          )}
-
           {position === "left_bubble" && (
             <div className="flex items-center space-x-1 text-xs opacity-50">
               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">

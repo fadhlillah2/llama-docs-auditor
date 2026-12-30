@@ -35,7 +35,6 @@ const OnboardingTour: React.FC<OnboardingTourProps> = ({
   forceShow = false
 }) => {
   const [currentStep, setCurrentStep] = useState(0);
-  const [isTourActive, setIsTourActive] = useState(false);
 
   const tourSteps: TourStep[] = [
     {
@@ -98,7 +97,7 @@ Try questions like:
 • "What are the liability limitations?"
 • "Is this contract compliant with regulations?"
 
-The AI provides accurate answers based on your actual document content.`,
+The AI answers from the content of your document.`,
       target: '.blantershow-chat',
       position: 'top',
       action: () => {
@@ -131,20 +130,6 @@ The AI provides accurate answers based on your actual document content.`,
       }
     },
     {
-      id: 'mobile',
-      title: '📱 Available on Mobile Too!',
-      content: `Take your contract analysis anywhere:
-
-• Full-screen mobile chat interface
-• Touch-optimized controls
-• Swipe gestures for navigation
-• Progress indicators on the go
-
-Works perfectly on your phone and tablet!`,
-      position: 'center',
-      customClass: 'mobile-info-modal'
-    },
-    {
       id: 'tips',
       title: '💡 Pro Tips',
       content: `Get the best results with these tips:
@@ -152,10 +137,10 @@ Works perfectly on your phone and tablet!`,
 ✅ Use specific, clear questions
 ✅ Upload high-quality documents
 ✅ Ask follow-up questions for details
-✅ Review the AI-provided sources
+✅ Check important answers against the document itself
 ✅ Use the Analytics tab to check whether a document was processed
 
-Need help? Look for the help icons (❓) throughout the app!`,
+Press ? to see this tour again.`,
       position: 'center',
       customClass: 'tips-modal'
     },
@@ -181,7 +166,6 @@ Ready to start? Upload your first document and begin your AI-powered contract an
     const shouldShowTour = isActive && (!hasSeenTour || forceShow);
 
     if (shouldShowTour) {
-      setIsTourActive(true);
       setTimeout(() => startTour(), 1000);
     }
   }, [isActive, forceShow]);
@@ -222,8 +206,7 @@ Ready to start? Upload your first document and begin your AI-powered contract an
           </div>
         </div>
       `,
-      showConfirmButton: stepIndex < tourSteps.length - 1,
-      showCancelButton: true,
+      showCancelButton: stepIndex < tourSteps.length - 1,
       confirmButtonText: stepIndex < tourSteps.length - 1 ? 'Next' : 'Get Started!',
       cancelButtonText: stepIndex === 0 ? 'Skip Tour' : 'End Tour',
       confirmButtonColor: '#06b6d4',
@@ -294,9 +277,6 @@ Ready to start? Upload your first document and begin your AI-powered contract an
           .completion-modal .swal2-popup {
             max-width: 450px;
           }
-          .mobile-info-modal .swal2-popup {
-            max-width: 400px;
-          }
           .tips-modal .swal2-popup {
             max-width: 500px;
           }
@@ -317,11 +297,7 @@ Ready to start? Upload your first document and begin your AI-powered contract an
         ...baseConfig,
         icon: 'success',
         iconHtml: '<div style="font-size: 48px;">🎉</div>'
-      }).then((result) => {
-        if (result.isConfirmed) {
-          completeTour();
-        }
-      });
+      }).then(completeTour);
     } else {
       // Regular steps
       Swal.fire(baseConfig).then((result) => {
@@ -340,7 +316,6 @@ Ready to start? Upload your first document and begin your AI-powered contract an
       upload: '📁',
       chat: '💬',
       analytics: '📊',
-      mobile: '📱',
       tips: '💡',
       complete: '🎉'
     };
@@ -349,47 +324,12 @@ Ready to start? Upload your first document and begin your AI-powered contract an
 
   const completeTour = () => {
     localStorage.setItem('hasSeenOnboardingTour', 'true');
-    setIsTourActive(false);
     onComplete?.();
-
-    // Show completion message
-    Swal.fire({
-      title: 'Tour Completed!',
-      text: 'You can always access the tour again from the help menu.',
-      icon: 'success',
-      timer: 3000,
-      timerProgressBar: true,
-      showConfirmButton: false,
-      toast: true,
-      position: 'top-end'
-    });
   };
 
   const endTour = () => {
-    setIsTourActive(false);
     onSkip?.();
   };
-
-  const restartTour = () => {
-    localStorage.removeItem('hasSeenOnboardingTour');
-    setIsTourActive(true);
-    startTour();
-  };
-
-  // Add restart tour functionality to help menu
-  useEffect(() => {
-    if (isTourActive) {
-      // Add a restart tour button to help menu if it exists
-      const helpMenu = document.querySelector('.help-menu');
-      if (helpMenu) {
-        const restartButton = document.createElement('button');
-        restartButton.innerHTML = '🔄 Restart Tour';
-        restartButton.className = 'restart-tour-btn';
-        restartButton.onclick = restartTour;
-        helpMenu.appendChild(restartButton);
-      }
-    }
-  }, [isTourActive]);
 
   return null; // This component doesn't render anything directly
 };

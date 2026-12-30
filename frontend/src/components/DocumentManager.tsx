@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { UploadProgressIndicator } from './LoadingSpinner';
 import { ChatErrorMessage } from './ErrorDisplay';
-import QuickActionsMenu from './QuickActionsMenu';
 
 interface UploadedDocument {
   id: string;
@@ -15,19 +14,16 @@ interface UploadedDocument {
 
 interface DocumentManagerProps {
   className?: string;
-  onDocumentSelect?: (document: UploadedDocument) => void;
   onDocumentDelete?: (documentId: string) => void;
 }
 
 const DocumentManager: React.FC<DocumentManagerProps> = ({
   className = "",
-  onDocumentSelect,
   onDocumentDelete
 }) => {
   const [documents, setDocuments] = useState<UploadedDocument[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedDocument, setSelectedDocument] = useState<string | null>(null);
 
   // Mock data for demonstration - in real app this would come from API
   useEffect(() => {
@@ -146,13 +142,8 @@ const DocumentManager: React.FC<DocumentManagerProps> = ({
     }
   };
 
-  const handleDocumentSelect = (document: UploadedDocument) => {
-    setSelectedDocument(document.id);
-    onDocumentSelect?.(document);
-  };
-
   const handleDocumentDelete = async (documentId: string) => {
-    if (window.confirm('Are you sure you want to delete this document? This action cannot be undone.')) {
+    if (window.confirm('Remove this document from the list in this browser? The server deletes the uploaded file later, when its session ends.')) {
       try {
         setIsLoading(true);
         
@@ -164,10 +155,6 @@ const DocumentManager: React.FC<DocumentManagerProps> = ({
         localStorage.setItem('uploadedDocuments', JSON.stringify(updatedDocs));
         
         onDocumentDelete?.(documentId);
-        
-        if (selectedDocument === documentId) {
-          setSelectedDocument(null);
-        }
       } catch (err) {
         setError('Failed to delete document. Please try again.');
       } finally {
@@ -176,64 +163,12 @@ const DocumentManager: React.FC<DocumentManagerProps> = ({
     }
   };
 
-  // Quick action handlers
-  const handleQuickPreview = (document: UploadedDocument) => {
-    // Show first 500 characters preview
-    alert(`Preview: ${document.fileName}\n\n(First 500 characters would be shown here)`);
-  };
-
-  const handleGenerateSummary = (document: UploadedDocument) => {
-    // Trigger AI summary generation
-    alert(`Generating summary for: ${document.fileName}\n\n(This would trigger AI analysis)`);
-  };
-
-  const handleShareDocument = (document: UploadedDocument) => {
-    // Create shareable link
-    const shareUrl = `${window.location.origin}?doc=${document.id}`;
-    navigator.clipboard.writeText(shareUrl);
-    alert(`Share link copied to clipboard!\n\n${shareUrl}`);
-  };
-
-  const handleExportAnalysis = (document: UploadedDocument) => {
-    // Export document analysis
-    alert(`Exporting analysis for: ${document.fileName}\n\n(This would download PDF/JSON report)`);
-  };
-
-  const handleReprocess = async (documentId: string) => {
-    try {
-      setIsLoading(true);
-
-      // Update document status to processing
-      const updatedDocs = documents.map(doc =>
-        doc.id === documentId ? { ...doc, status: 'processing' as const } : doc
-      );
-      setDocuments(updatedDocs);
-
-      // In a real app, this would trigger reprocessing via API
-      // await reprocessDocument(documentId);
-
-      // Simulate processing time
-      setTimeout(() => {
-        const finalDocs = documents.map(doc =>
-          doc.id === documentId ? { ...doc, status: 'processed' as const } : doc
-        );
-        setDocuments(finalDocs);
-        localStorage.setItem('uploadedDocuments', JSON.stringify(finalDocs));
-        setIsLoading(false);
-      }, 3000);
-      
-    } catch (err) {
-      setError('Failed to reprocess document. Please try again.');
-      setIsLoading(false);
-    }
-  };
-
   return (
     <div className={`bg-white rounded-lg shadow-sm border border-gray-200 ${className}`}>
       <div className="px-6 py-4 border-b border-gray-200">
         <h3 className="text-lg font-medium text-gray-900">Document Management</h3>
         <p className="text-sm text-gray-500 mt-1">
-          Manage your uploaded documents and chat sessions
+          Manage your uploaded documents
         </p>
       </div>
 
@@ -260,11 +195,7 @@ const DocumentManager: React.FC<DocumentManagerProps> = ({
             {documents.map((document) => (
               <div 
                 key={document.id}
-                className={`border rounded-lg p-4 transition-colors duration-200 ${
-                  selectedDocument === document.id 
-                    ? 'border-cyan-500 bg-cyan-50' 
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
+                className="border rounded-lg p-4 transition-colors duration-200 border-gray-200 hover:border-gray-300"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-start space-x-3 flex-1">
@@ -288,35 +219,7 @@ const DocumentManager: React.FC<DocumentManagerProps> = ({
                     </div>
                   </div>
 
-                  {/* Quick Actions Menu */}
-                  <QuickActionsMenu
-                    document={document}
-                    onPreview={handleQuickPreview}
-                    onSummary={handleGenerateSummary}
-                    onShare={handleShareDocument}
-                    onExport={handleExportAnalysis}
-                    onDelete={handleDocumentDelete}
-                  />
-
                   <div className="flex items-center space-x-2 ml-4">
-                    <button
-                      onClick={() => handleDocumentSelect(document)}
-                      className="inline-flex items-center px-3 py-1.5 border border-gray-300 shadow-sm text-xs font-medium rounded text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-cyan-500"
-                      disabled={isLoading || document.status === 'processing'}
-                    >
-                      {selectedDocument === document.id ? 'Selected' : 'Select'}
-                    </button>
-                    
-                    {document.status === 'error' && (
-                      <button
-                        onClick={() => handleReprocess(document.id)}
-                        className="inline-flex items-center px-3 py-1.5 border border-yellow-300 shadow-sm text-xs font-medium rounded text-yellow-700 bg-yellow-50 hover:bg-yellow-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-yellow-500"
-                        disabled={isLoading}
-                      >
-                        Retry
-                      </button>
-                    )}
-
                     <button
                       onClick={() => handleDocumentDelete(document.id)}
                       className="inline-flex items-center px-3 py-1.5 border border-red-300 shadow-sm text-xs font-medium rounded text-red-700 bg-red-50 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500"

@@ -38,11 +38,6 @@ const Home: React.FC = () => {
         URL.revokeObjectURL(url);
       }
     },
-    onToggleSuggestions: () => {
-      // Toggle chat suggestions visibility
-      const suggestionsButton = document.querySelector('[data-testid="toggle-suggestions"]') as HTMLButtonElement;
-      suggestionsButton?.click();
-    },
     onUpload: () => {
       setActiveTab('upload');
       // Trigger file input
@@ -178,6 +173,7 @@ const Home: React.FC = () => {
         {/* Onboarding Tour */}
         <OnboardingTour
           isActive={showOnboarding}
+          forceShow
           onComplete={() => setShowOnboarding(false)}
           onSkip={() => setShowOnboarding(false)}
         />

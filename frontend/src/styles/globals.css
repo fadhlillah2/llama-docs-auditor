@@ -3386,7 +3386,6 @@ a.close-chat {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  overflow: hidden;
   transition: all 0.2s cubic-bezier(0.4, 0.0, 0.2, 1);
   backdrop-filter: blur(8px);
 }
@@ -3428,8 +3427,6 @@ a.close-chat {
 
 /* Input Enhancements Container */
 .input-enhancements {
-  position: relative;
-  z-index: 0;
   pointer-events: none;
 }
 
@@ -3861,6 +3858,7 @@ a.close-chat {
   background: linear-gradient(135deg, transparent, rgba(255, 255, 255, 0.02), transparent);
   opacity: 0;
   transition: opacity 0.3s ease;
+  pointer-events: none;
 }
 
 .suggestion-card:hover::before {

@@ -5,7 +5,6 @@ import {
   MagnifyingGlassIcon,
   PlusIcon,
   DocumentArrowDownIcon,
-  ChatBubbleLeftRightIcon,
   QuestionMarkCircleIcon,
   XMarkIcon
 } from '@heroicons/react/24/outline';
@@ -28,7 +27,7 @@ const KeyboardShortcutsHint: React.FC = () => {
   const shortcuts: Shortcut[] = [
     {
       key: 'Ctrl/Cmd + K',
-      description: 'Focus search',
+      description: 'Focus the question box',
       icon: <MagnifyingGlassIcon className="w-4 h-4" />,
       category: 'Navigation'
     },
@@ -40,14 +39,8 @@ const KeyboardShortcutsHint: React.FC = () => {
     },
     {
       key: 'Ctrl/Cmd + S',
-      description: 'Save/export analysis',
+      description: 'Download the document list',
       icon: <DocumentArrowDownIcon className="w-4 h-4" />,
-      category: 'Actions'
-    },
-    {
-      key: 'Ctrl/Cmd + /',
-      description: 'Toggle suggestions',
-      icon: <ChatBubbleLeftRightIcon className="w-4 h-4" />,
       category: 'Actions'
     },
     {
@@ -58,15 +51,9 @@ const KeyboardShortcutsHint: React.FC = () => {
     },
     {
       key: '?',
-      description: 'Show this help',
+      description: 'Start the tour',
       icon: <QuestionMarkCircleIcon className="w-4 h-4" />,
       category: 'Help'
-    },
-    {
-      key: 'ESC',
-      description: 'Close modals/dropdowns',
-      icon: <XMarkIcon className="w-4 h-4" />,
-      category: 'Navigation'
     }
   ];
 
@@ -283,17 +270,6 @@ const KeyboardShortcutsHint: React.FC = () => {
                     </div>
                   </div>
                 ))}
-              </div>
-
-              {/* Footer */}
-              <div className="p-4 bg-gray-900/50 border-t border-gray-700">
-                <div className="flex items-center justify-center space-x-2 text-xs text-gray-400">
-                  <span>Pro tip: Press</span>
-                  <kbd className="px-2 py-1 text-xs font-mono bg-gray-700 border border-gray-600 rounded">
-                    ?
-                  </kbd>
-                  <span>anytime to show this help</span>
-                </div>
               </div>
             </motion.div>
           </motion.div>

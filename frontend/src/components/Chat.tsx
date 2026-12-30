@@ -169,8 +169,8 @@ function Chat(): JSX.Element {
     return input.trim().length > 0 && input.trim().length <= 400;
   };
 
-  const askAI = useCallback(async (): Promise<void> => {
-    const prompt = inputText.trim();
+  const askAI = useCallback(async (question: string = inputText, earlierMessages: ChatMessage[] = chatMessages): Promise<void> => {
+    const prompt = question.trim();
 
     if (!validateInput(prompt)) {
       console.warn("Invalid input: empty or too long");
@@ -178,6 +178,7 @@ function Chat(): JSX.Element {
     }
 
     setInputText("");
+    setSuggestionsVisible(false);
     setIsLoading(true);
     setError(null);
 
@@ -210,7 +211,7 @@ function Chat(): JSX.Element {
 
     // Add user message
     const messagesWithUser: ChatMessage[] = [
-      ...chatMessages,
+      ...earlierMessages,
       {
         position: "right_bubble",
         message: prompt,
@@ -229,8 +230,11 @@ function Chat(): JSX.Element {
 
     try {
       // Use ApiService for RAG query
-      const response = await ApiService.askQuestion(prompt, chatMessages);
+      const response = await ApiService.askQuestion(prompt, earlierMessages);
       const resData = response.data;
+
+      // A document that is still being processed comes back as 202 without an answer
+      if (!resData.result) throw new Error(resData.error || 'No response received');
 
       // Finalize loading state
       setLoadingStage('finalizing');
@@ -247,7 +251,7 @@ function Chat(): JSX.Element {
       }
 
       const finalMessages: ChatMessage[] = [
-        ...chatMessages,
+        ...earlierMessages,
         {
           position: "right_bubble",
           message: prompt,
@@ -257,10 +261,10 @@ function Chat(): JSX.Element {
         },
         {
           position: "left_bubble",
-          message: resData.result || resData.error || "No response received",
+          message: resData.result,
           timestamp: new Date().toISOString(),
           id: `${messageId}-ai-response`,
-          type: resData.result ? 'assistant' : 'error',
+          type: 'assistant',
           sessionId
         },
       ];
@@ -275,21 +279,12 @@ function Chat(): JSX.Element {
         err.message ||
         'Failed to get response. Please try again.';
 
-      // Check if it's a connection error
-      const isConnectionError = err.message?.includes('fetch') ||
-                               err.message?.includes('network') ||
-                               err.message?.includes('Connection') ||
-                               err.code === 'ECONNREFUSED';
-
-      if (isConnectionError) {
-        setIsConnected(false);
-      }
-
+      setIsConnected(err.code !== 'ERR_NETWORK');
       setError(errorMessage);
 
       // Still add user message to chat history
       const errorMessages: ChatMessage[] = [
-        ...chatMessages,
+        ...earlierMessages,
         {
           position: "right_bubble",
           message: prompt,
@@ -308,6 +303,12 @@ function Chat(): JSX.Element {
       setLoadingMessage('');
     }
   }, [inputText, chatMessages, chatScrollUp]);
+
+  const retryLastQuestion = () => {
+    setIsConnected(true);
+    // After a failed request the last bubble is the unanswered question
+    askAI(chatMessages[chatMessages.length - 1]?.message, chatMessages.slice(0, -1));
+  };
 
   const handleKeyPress = (e: KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter' && !isLoading) {
@@ -409,12 +410,7 @@ function Chat(): JSX.Element {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const handleSuggestionClick = (suggestion: string) => {
-    setInputText(suggestion);
-    // Use setTimeout to ensure the state is updated before calling askAI
-    setTimeout(() => {
-      askAI();
-    }, 0);
-    setSuggestionsVisible(false);
+    askAI(suggestion);
   };
 
   const handleCategoryClick = (category: string) => {
@@ -473,23 +469,14 @@ function Chat(): JSX.Element {
           <div className="start-chat">
             {error && !isConnected && (
               <div className="p-4 flex-shrink-0">
-                <ConnectionErrorMessage
-                  onRetry={() => {
-                    setError(null);
-                    setIsConnected(true);
-                    askAI();
-                  }}
-                />
+                <ConnectionErrorMessage onRetry={retryLastQuestion} />
               </div>
             )}
             {error && isConnected && (
               <div className="p-4 flex-shrink-0">
                 <ChatErrorMessage
                   message={error}
-                  onRetry={() => {
-                    setError(null);
-                    askAI();
-                  }}
+                  onRetry={retryLastQuestion}
                   onDismiss={() => setError(null)}
                 />
               </div>
@@ -644,29 +631,6 @@ function Chat(): JSX.Element {
               {/* Quick Actions Toolbar */}
               <div className="quick-actions-toolbar">
                 <div className="flex items-center space-x-2">
-                  <button className="quick-action-btn" title="Attach file" disabled={isLoading}>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-                    </svg>
-                  </button>
-                  <button className="quick-action-btn" title="Voice input" disabled={isLoading}>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                    </svg>
-                  </button>
-                  <button className="quick-action-btn" title="Formatting" disabled={isLoading}>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h8m-8 6h16" />
-                    </svg>
-                  </button>
-                  <button className="quick-action-btn" title="Templates" disabled={isLoading}>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div className="flex items-center space-x-2">
                   <div className="text-xs text-gray-400 hidden sm:block">
                     {selectedFiles && selectedFiles.length > 0
                       ? `${selectedFiles.length} document${selectedFiles.length > 1 ? 's' : ''} loaded`
@@ -675,7 +639,7 @@ function Chat(): JSX.Element {
                   </div>
                   <button
                     className="quick-action-btn pulse-animation"
-                    title="Get help"
+                    title="Quick questions"
                     onClick={() => setSuggestionsVisible(!suggestionsVisible)}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -693,7 +657,10 @@ function Chat(): JSX.Element {
                     id="chat-input"
                     type="text"
                     value={inputText}
-                    onChange={(e) => setInputText(e.target.value)}
+                    onChange={(e) => {
+                      setInputText(e.target.value);
+                      setSuggestionsVisible(false);
+                    }}
                     placeholder={
                       selectedFiles && selectedFiles.length > 0
                         ? `Ask about your ${selectedFiles.length} document${selectedFiles.length > 1 ? 's' : ''}...`
@@ -758,22 +725,10 @@ function Chat(): JSX.Element {
                       </div>
                     )}
 
-                    {/* Character Count and Microphone */}
+                    {/* Character Count */}
                     <div className="input-footer">
                       <div className="character-count">
                         <span id="char-count">0</span>/400
-                      </div>
-
-                      <div className="input-actions">
-                        <button
-                          className={`voice-btn ${isLoading ? 'voice-btn-disabled' : ''}`}
-                          title="Voice input (coming soon)"
-                          disabled={isLoading}
-                        >
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-                          </svg>
-                        </button>
                       </div>
                     </div>
                   </div>
@@ -781,7 +736,7 @@ function Chat(): JSX.Element {
 
                 {/* Send Button with Enhanced Animation */}
                 <button
-                  onClick={askAI}
+                  onClick={() => askAI()}
                   id="send-it"
                   className={`send-button ${isLoading ? 'send-button-loading' : 'send-button-ready'}`}
                   disabled={isLoading}
@@ -842,12 +797,7 @@ function Chat(): JSX.Element {
         isOpen={isMobileChatOpen}
         onClose={() => setIsMobileChatOpen(false)}
         onSendMessage={(message) => {
-          // Set the message in input and trigger askAI
-          setInputText(message);
-          // Use setTimeout to ensure the state is updated before calling askAI
-          setTimeout(() => {
-            askAI();
-          }, 0);
+          askAI(message);
           setIsMobileChatOpen(false);
         }}
         isLoading={isLoading}
