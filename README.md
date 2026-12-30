@@ -6,7 +6,7 @@ It was a Top 50 entry at the Meta Llama Hackathon 2025 (Hacktiv8 Indonesia). It 
 
 ## Stack
 
-- Backend: Flask, LangChain, ChromaDB, scikit-learn
+- Backend: Flask, LangChain, scikit-learn, and the default embedding function from ChromaDB
 - Model: `llama-3.3-70b-versatile` on Groq
 - OCR: EasyOCR, with Tesseract as fallback
 - Frontend: Next.js 14, TypeScript, Tailwind CSS
@@ -39,7 +39,7 @@ source .venv/bin/activate && cd backend && python server.py
 cd frontend && npm run dev
 ```
 
-The API works from the command line. Wait until `/status` says `ready` before asking:
+The API can also be used from the command line. Wait until `/status` says `ready` before asking:
 
 ```bash
 curl -c jar -F file=@backend/uploads/demo_contract.txt http://127.0.0.1:8081/upload_file
@@ -50,8 +50,8 @@ curl -b jar -H 'Content-Type: application/json' \
 
 ## How it works
 
-1. The upload is checked, then indexed in a background thread. A session holds one document and expires after 30 minutes without use.
-2. Images go through EasyOCR, then Tesseract (if installed) when EasyOCR finds too little text.
+1. The upload is checked, then indexed in a background thread. A session holds one upload, either a single document or a batch, and expires after 30 minutes without use.
+2. Images go through EasyOCR, then Tesseract (if installed) when EasyOCR finds too little text. If no text can be read, the upload is reported as failed.
 3. The text is split into chunks of 1200 characters with an overlap of 200.
 4. Search combines embedding similarity with TF-IDF and boosts contract terms. If the question names a clause such as "Section II.3" and no result contains a reference of that form, the chunks are searched for that exact reference.
 5. The top results, cut to 4000 characters, go to the model with the question. An API request can include earlier messages in `chat_history`; the last four are used.
@@ -61,17 +61,11 @@ The code is in `rag/` (extraction and search), `test_simple_direct_qa.py` (promp
 ## Tests
 
 ```bash
-python -m unittest tests.test_section_references
+python -m unittest tests.test_section_references tests.test_text_and_search tests.test_upload_flow
 ```
 
-These cover the clause lookup and need no API key. `backend/test_server.py`, `backend/test_rag_pipeline.py` and `frontend/__tests__/` are out of date. [docs/EVALUATION_USAGE.md](docs/EVALUATION_USAGE.md) explains what the saved evaluation reports do and do not measure.
+These cover the clause lookup, the text cleanup, the search and the upload routes. They use stand-ins for the model, embeddings and OCR, so they need no API key. `backend/test_server.py`, `backend/test_rag_pipeline.py` and `frontend/__tests__/` are out of date. [docs/EVALUATION_USAGE.md](docs/EVALUATION_USAGE.md) explains what the saved evaluation reports do and do not measure.
 
 ## Known problems
 
-- Uploading from the web app does not finish, because the frontend does not send the session cookie. The curl commands above work around it.
-- The embedding half of the search does not reflect the question: the query is passed as a string where the embedding function expects a list. TF-IDF and the clause lookup do the useful ranking.
-- The text cleanup before indexing splits some ordinary words, for example "information" into "infor mation".
-- After the first document the server processes, the EasyOCR cleanup turns every "l" into "1" and every "S" into "5", which damages ordinary words.
-- If all OCR methods fail, a built-in contract template is indexed instead of returning an error.
-- The risk and compliance scores on the analytics screen are placeholders.
-- `/upload_batch` fails because of a missing import.
+The risk and compliance scores on the analytics screen are placeholders.

@@ -78,14 +78,15 @@ The system prioritizes OCR methods for optimal Indonesian contract processing:
 1. **EasyOCR** (Primary) - Best for Indonesian + English multilingual documents
 2. **Tesseract** (Fallback) - Good with proper Indonesian language configuration
 3. **Keras-OCR** (Additional) - Third option if others fail
-4. **Contract Template** (Fallback) - Provides structured template when OCR fails
+
+If none of them reads any text, the document is reported as failed.
 
 ## Indonesian Language Enhancements
 
 ### Text Corrections
 - Currency: `R p` → `Rp`, `R p.` → `Rp.`
 - Numbers: `N o` → `No`, `N o.` → `No.`
-- Characters: `I0` → `10`, `O0` → `00`, `rn` → `m`
+- Characters, only in groups that contain a digit: `I0` → `10`, `O0` → `00`, `l` → `1`, `S` → `5`
 
 ### Legal Document Formatting
 - PASAL formatting: `PASAL 1` → `PASAL 1` (proper spacing)
