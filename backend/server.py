@@ -3,17 +3,18 @@ import math
 from flask import Flask, request, jsonify, session
 from flask_cors import CORS
 from flask_session import Session
-from werkzeug.utils import secure_filename
 from werkzeug.exceptions import RequestEntityTooLarge
 import os
 import re
 import html
 import secrets
 import tempfile
+import unicodedata
 from typing import Dict, Any, Optional
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
 from functools import wraps
+from itertools import count
 from dotenv import load_dotenv, find_dotenv
 import sys
 sys.path.append('../rag')
@@ -720,8 +721,10 @@ else:
 app.config['SECRET_KEY'] = validated_config.get('FLASK_SECRET_KEY', 'dev-key-change-in-production')
 app.config['SESSION_TYPE'] = 'filesystem'
 app.config['SESSION_PERMANENT'] = False
-session_timeout_minutes = int(validated_config.get('SESSION_TIMEOUT_MINUTES', '30'))
-app.config['PERMANENT_SESSION_LIFETIME'] = session_timeout_minutes * 60  # Convert to seconds
+# Saving the session again after every request would undo an upload that finished in the meantime
+app.config['SESSION_REFRESH_EACH_REQUEST'] = False
+# Idle visitors expire here; the stored Flask session is not renewed, so it keeps the default of 31 days
+session_manager.session_timeout = timedelta(minutes=int(validated_config.get('SESSION_TIMEOUT_MINUTES', '30')))
 
 # Initialize Flask-Session
 Session(app)
@@ -1012,6 +1015,27 @@ def validate_file_content(file_path: str, filename: str) -> bool:
         print(f"⚠️ File validation error: {e}")
         return False
 
+def safe_filename(raw_filename: str, taken=()) -> str:
+    """Like werkzeug's secure_filename, but keeps non-ASCII letters and avoids the names in taken.
+
+    The name must have passed allowed_file, so it ends in a plain extension.
+    """
+    name = unicodedata.normalize('NFC', raw_filename).replace('/', ' ')
+    name = '_'.join(name.split())
+    # isprintable is False for control, format and surrogate characters
+    name = ''.join(c for c in name if re.match(r'[A-Za-z0-9_.-]', c) or (not c.isascii() and c.isprintable()))
+    stem, _, ext = name.strip('._').rpartition('.')
+    stem = stem or 'document'
+
+    # File systems allow 255 bytes, and OCR writes copies of an image with up to 19 bytes added to the name
+    limit = 255 if name.isascii() and len(name) <= 255 else 230
+    ending = f'.{ext}'
+    for counter in count(1):
+        filename = stem.encode()[:limit - len(ending)].decode(errors='ignore') + ending
+        if filename not in taken:
+            return filename
+        ending = f'_{counter}.{ext}'
+
 def save_upload(file, filename: str) -> Optional[str]:
     """Save an upload and return its path, or None when the content does not match the extension."""
     # Every upload gets its own folder, so equal file names never overwrite each other
@@ -1058,7 +1082,7 @@ def upload_file():
         
         # Secure file handling with additional sanitization
         raw_filename = file.filename
-        filename = secure_filename(raw_filename)
+        filename = safe_filename(raw_filename)
         
         # Additional filename validation
         if not filename or filename != raw_filename:
@@ -1334,14 +1358,8 @@ def upload_batch_files():
         file_info = []
 
         for file in valid_files:
-            filename = secure_filename(file.filename)
-
             # Results are reported per file name, so names within a batch must differ
-            name, ext = os.path.splitext(filename)
-            counter = 1
-            while any(info['filename'] == filename for info in file_info):
-                filename = f"{name}_{counter}{ext}"
-                counter += 1
+            filename = safe_filename(file.filename, taken=[info['filename'] for info in file_info])
 
             file_path = save_upload(file, filename)
             if not file_path:

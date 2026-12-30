@@ -14,7 +14,7 @@ import threading
 import time
 import unittest
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest import mock
 
@@ -27,10 +27,13 @@ _workdir = tempfile.TemporaryDirectory()
 os.makedirs(os.path.join(_workdir.name, 'backend'))
 os.chdir(os.path.join(_workdir.name, 'backend'))
 try:
-    with mock.patch.dict(os.environ, {'GROQ_API_KEY': 'gsk_' + 'x' * 40, 'FLASK_ENV': 'development'}):
+    with mock.patch.dict(os.environ, {
+        'GROQ_API_KEY': 'gsk_' + 'x' * 40, 'FLASK_ENV': 'development', 'SESSION_TIMEOUT_MINUTES': '45',
+    }):
         import rag_pipeline
         import server
         from embedding import FakeEmbeddings
+        from werkzeug.utils import secure_filename
     IMPORTS_AVAILABLE = True
 except ImportError as e:
     IMPORTS_AVAILABLE = False
@@ -348,6 +351,107 @@ class TestProcessingLeavesOthersFree(UploadFlowTestCase):
         self.assertEqual(len(downloads), 1)
 
 
+class TestUploadDuringAnotherRequest(UploadFlowTestCase):
+
+    @contextmanager
+    def held(self, target, name):
+        """Make target.name wait until the yielded release event is set; started tells that it was called."""
+        started, release = threading.Event(), threading.Event()
+        original = getattr(target, name)
+
+        def wait_then_call(*args):
+            started.set()
+            release.wait(10)
+            return original(*args)
+
+        with mock.patch.object(target, name, wait_then_call):
+            try:
+                yield started, release
+            finally:
+                release.set()
+
+    def upload_during(self, send, started, release, name, content):
+        """Upload while send waits in the same browser session, and return the response of send."""
+        browser = server.app.test_client()
+        browser.set_cookie('session', self.client.get_cookie('session').value)
+        responses = []
+        thread = threading.Thread(target=lambda: responses.append(send(browser)))
+        thread.start()
+        try:
+            self.assertTrue(started.wait(5))
+            self.upload(name, content)
+            self.assertEqual(responses, [])
+        finally:
+            release.set()
+            thread.join(10)
+        return responses[0]
+
+    def assert_active(self, name, text):
+        status = self.final_status()
+        self.assertEqual((status['status'], status['session_info']['file_name']), ('ready', name))
+        self.assertIn(text, self.ask('How much is the rent?').get_json()['result'])
+
+    def test_slow_answer_does_not_bring_back_the_old_document(self):
+        model = SimpleNamespace(invoke=lambda messages: SimpleNamespace(content=str(messages)))
+        with self.held(model, 'invoke') as (started, release):
+            with mock.patch.object(EchoChatModel, 'initialize_chat_model', lambda self: model):
+                self.upload('old.txt', b'The monthly rent is 4200 dollars.')
+                self.assertEqual(self.final_status()['status'], 'ready')
+            response = self.upload_during(
+                lambda browser: browser.post('/ask_ai', json={'prompt': 'How much is the rent?'}),
+                started, release, 'new.txt', b'The monthly rent is 9900 dollars.',
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('4200 dollars', response.get_json()['result'])
+        self.assert_active('new.txt', '9900 dollars')
+
+    def test_other_slow_routes_do_not_bring_back_the_old_document(self):
+        for route, target, name in (
+            ('/status', server.session_manager, 'get_session_info'),
+            ('/session/info', server.session_manager, 'get_session_info'),
+            ('/analytics_data', server, 'format_file_size'),
+        ):
+            with self.subTest(route=route):
+                server.rate_limiter.requests.clear()
+                self.upload('old.txt', b'The monthly rent is 4200 dollars.')
+                self.assertEqual(self.final_status()['status'], 'ready')
+                with self.held(target, name) as (started, release):
+                    response = self.upload_during(
+                        lambda browser: browser.get(route),
+                        started, release, 'new.txt', b'The monthly rent is 9900 dollars.',
+                    )
+                self.assertEqual(response.status_code, 200)
+                self.assert_active('new.txt', '9900 dollars')
+
+
+class TestSessionTimeout(UploadFlowTestCase):
+    """The server is imported with SESSION_TIMEOUT_MINUTES=45."""
+
+    def setUp(self):
+        super().setUp()
+        self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
+        self.assertEqual(self.final_status()['status'], 'ready')
+
+    @contextmanager
+    def minutes_later(self, minutes):
+        """Move the clocks of the session manager and of the Flask session store."""
+        shifted = SimpleNamespace(now=lambda: datetime.now() + timedelta(minutes=minutes))
+        with mock.patch('session_manager.datetime', shifted), \
+                mock.patch('cachelib.file.time', lambda: time.time() + minutes * 60):
+            yield
+
+    def test_visitor_who_keeps_asking_keeps_the_session(self):
+        for minutes in range(40, 25 * 60, 40):
+            server.rate_limiter.requests.clear()
+            with self.minutes_later(minutes):
+                self.assertEqual(self.ask('How much is the rent?').status_code, 200, f'after {minutes} minutes')
+
+    def test_idle_visitor_is_told_that_the_session_expired(self):
+        with self.minutes_later(46):
+            answer = self.ask('How much is the rent?')
+        self.assertEqual((answer.status_code, answer.get_json()['status']), (400, 'session_expired'))
+
+
 class TestRateLimits(UploadFlowTestCase):
 
     def test_questions_do_not_use_up_the_uploads(self):
@@ -399,6 +503,78 @@ class TestRemovedAnalysis(UploadFlowTestCase):
         self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
         self.assertEqual(self.final_status()['status'], 'ready')
         self.assertEqual(self.client.get('/document_analysis').status_code, 404)
+
+
+class TestFileNames(UploadFlowTestCase):
+
+    NAMES = {
+        '合同.txt': '合同.txt',
+        'عقد الإيجار.txt': 'عقد_الإيجار.txt',
+        'Договор 2024.txt': 'Договор_2024.txt',
+        '契約書（最終版）.txt': '契約書（最終版）.txt',
+        'किराया अनुबंध.txt': 'किराया_अनुबंध.txt',
+        'Re\u0301sume\u0301.txt': 'R\u00e9sum\u00e9.txt',
+        '📄 lease.TXT': '📄_lease.TXT',
+        '📄.txt': '📄.txt',
+        '.txt': 'document.txt',
+        '???.txt': 'document.txt',
+    }
+
+    def test_single_upload_keeps_the_name(self):
+        for name, expected in self.NAMES.items():
+            with self.subTest(name=name):
+                server.rate_limiter.requests.clear()
+                response = self.client.post('/upload_file', data={'file': (io.BytesIO(b'Rent: 4200 dollars.'), name)})
+                self.assertEqual((response.status_code, response.get_json().get('file_name')), (201, expected))
+                self.assertEqual(self.final_status()['status'], 'ready')
+                self.assertEqual(self.analytics()['recent_documents'][0]['fileName'], expected)
+
+    def test_batch_keeps_the_names(self):
+        response = self.upload_batch(
+            ('合同.txt', b'The monthly rent is 4200 dollars.'),
+            ('合同.txt', b'The notice period is 45 days.'),
+            ('Договор.txt', b'  '),
+            ('عقد.pdf', b'not a pdf'),
+        )
+        body = response.get_json()
+        self.assertEqual(response.status_code, 200, body)
+        self.assertEqual([file['filename'] for file in body['file_info']], ['合同.txt', '合同_1.txt', 'Договор.txt'])
+        self.assertCountEqual(body['batch_results']['processing_results'], ['合同.txt', '合同_1.txt', 'Договор.txt'])
+        self.assertCountEqual(body['batch_results']['failed_files'], ['عقد.pdf', 'Договор.txt'])
+        self.assertEqual([doc['fileName'] for doc in self.analytics()['recent_documents']], ['合同.txt', '合同_1.txt'])
+
+    def test_long_names_fit_the_file_system(self):
+        name = '合' * 200 + '.txt'
+        self.upload(name, b'The monthly rent is 4200 dollars.')
+        self.assertEqual(self.final_status()['status'], 'ready')
+
+        response = self.upload_batch(*[(name, b'The monthly rent is 4200 dollars.')] * 3)
+        self.assertEqual(response.status_code, 200, response.get_json())
+        names = [file['filename'] for file in response.get_json()['file_info']]
+        self.assertEqual(len(set(names)), 3)
+        for saved, ending in zip(names, ('合.txt', '合_1.txt', '合_2.txt')):
+            self.assertTrue(saved.endswith(ending), saved)
+
+    def test_ascii_names_stay_as_they_were(self):
+        for name in (
+            'lease.pdf', 'My lease (final) v1.2.PDF', 'my .pdf', '__a__b_.docx', '../../etc/passwd.txt', 'a/b\\c.txt',
+            '..hidden.txt', '-rf.txt', 'a...txt', "<b>'x'&y</b>.txt", 'a\tb\r\nc\x00d\x1be.txt', 'a' * 251 + '.pdf',
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(server.safe_filename(name), secure_filename(name))
+
+    def test_unsafe_characters_are_removed(self):
+        for name, expected in {
+            '../../合同.pdf': '合同.pdf',
+            '合/../同.pdf': '合_.._同.pdf',
+            '/.pdf': 'document.pdf',
+            '...合同.pdf': '合同.pdf',
+            '合\x00\n\x7f同\\.pdf': '合_同.pdf',
+            '合\u202efdp.\u2028\u200b同.pdf': '合fdp._同.pdf',
+            '\ud800.pdf': 'document.pdf',
+        }.items():
+            with self.subTest(name=ascii(name)):
+                self.assertEqual(server.safe_filename(name), expected)
 
 
 class TestFailedProcessing(UploadFlowTestCase):
