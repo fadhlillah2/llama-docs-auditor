@@ -3,13 +3,12 @@ import Upload from "../components/Upload";
 import Chat from "../components/Chat";
 import DocumentManager from "../components/DocumentManager";
 import DocumentAnalyticsDashboard from "../components/DocumentAnalyticsDashboard";
-import DocumentInsights from "../components/DocumentInsights";
 import OnboardingTour from "../components/OnboardingTour";
 import useKeyboardShortcuts from "../hooks/useKeyboardShortcuts";
 import KeyboardShortcutsHint from "../components/KeyboardShortcutsHint";
 
 const Home: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'upload' | 'documents' | 'analytics' | 'insights'>('documents');
+  const [activeTab, setActiveTab] = useState<'upload' | 'documents' | 'analytics'>('documents');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -58,9 +57,6 @@ const Home: React.FC = () => {
     onAnalytics: () => {
       setActiveTab('analytics');
     },
-    onInsights: () => {
-      setActiveTab('insights');
-    },
     onHelp: () => {
       setShowOnboarding(true);
     },
@@ -69,16 +65,16 @@ const Home: React.FC = () => {
     },
     // Tab navigation with arrow keys
     onNextTab: () => {
-      const tabs: Array<'upload' | 'documents' | 'analytics' | 'insights'> = ['upload', 'documents', 'analytics', 'insights'];
+      const tabs: Array<'upload' | 'documents' | 'analytics'> = ['upload', 'documents', 'analytics'];
       const currentIndex = tabs.indexOf(activeTab);
       const nextIndex = (currentIndex + 1) % tabs.length;
-      setActiveTab(tabs[nextIndex] as 'upload' | 'documents' | 'analytics' | 'insights');
+      setActiveTab(tabs[nextIndex] as 'upload' | 'documents' | 'analytics');
     },
     onPrevTab: () => {
-      const tabs: Array<'upload' | 'documents' | 'analytics' | 'insights'> = ['upload', 'documents', 'analytics', 'insights'];
+      const tabs: Array<'upload' | 'documents' | 'analytics'> = ['upload', 'documents', 'analytics'];
       const currentIndex = tabs.indexOf(activeTab);
       const prevIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-      setActiveTab(tabs[prevIndex] as 'upload' | 'documents' | 'analytics' | 'insights');
+      setActiveTab(tabs[prevIndex] as 'upload' | 'documents' | 'analytics');
     }
   };
 
@@ -153,24 +149,11 @@ const Home: React.FC = () => {
                   <span className="tab-label">Analytics</span>
                   {activeTab === 'analytics' && <div className="tab-indicator" />}
                 </button>
-                <button
-                  className={`tab-button ${activeTab === 'insights' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('insights')}
-                  data-tab="insights"
-                  title="View insights (Ctrl+I)"
-                >
-                  <svg className="tab-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                  <span className="tab-label">Insights</span>
-                  {activeTab === 'insights' && <div className="tab-indicator" />}
-                </button>
               </div>
               <div className="tab-content">
                 {activeTab === 'upload' && <Upload />}
                 {activeTab === 'documents' && <DocumentManager className="h-full" />}
                 {activeTab === 'analytics' && <DocumentAnalyticsDashboard documents={[]} />}
-                {activeTab === 'insights' && <DocumentInsights />}
               </div>
             </div>
           )}

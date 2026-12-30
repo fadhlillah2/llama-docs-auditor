@@ -6,7 +6,6 @@ import EnhancedUpload from "../components/EnhancedUpload";
 import Chat from "../components/Chat";
 import DocumentManager from "../components/DocumentManager";
 import DocumentAnalyticsDashboard from "../components/DocumentAnalyticsDashboard";
-import DocumentInsights from "../components/DocumentInsights";
 import OnboardingTour from "../components/OnboardingTour";
 import ErrorTestSuite from "../components/ErrorTestSuite";
 import HelpWidget from "../components/HelpWidget";
@@ -14,7 +13,6 @@ import ErrorBoundary from "../components/ErrorBoundary";
 import {
   DocumentTextIcon,
   ChartBarIcon,
-  EyeIcon,
   Cog6ToothIcon,
   ExclamationTriangleIcon,
   ArrowPathIcon,
@@ -22,7 +20,7 @@ import {
 } from '@heroicons/react/24/outline';
 
 interface TabInfo {
-  id: 'upload' | 'documents' | 'analytics' | 'insights' | 'test-suite';
+  id: 'upload' | 'documents' | 'analytics' | 'test-suite';
   label: string;
   icon: React.ReactNode;
   description: string;
@@ -31,7 +29,7 @@ interface TabInfo {
 
 const FinalEnhancedHomeContent: React.FC = () => {
   const { addError, showSuccess, showWarning } = useErrorHandler();
-  const [activeTab, setActiveTab] = useState<'upload' | 'documents' | 'analytics' | 'insights' | 'test-suite'>('upload');
+  const [activeTab, setActiveTab] = useState<'upload' | 'documents' | 'analytics' | 'test-suite'>('upload');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isTestMode, setIsTestMode] = useState(false);
 
@@ -54,15 +52,8 @@ const FinalEnhancedHomeContent: React.FC = () => {
       id: 'analytics',
       label: 'Analytics',
       icon: <ChartBarIcon className="w-4 h-4" />,
-      description: 'View document analytics and insights',
+      description: 'View document counts by status and type',
       helpTopic: 'analytics-overview'
-    },
-    {
-      id: 'insights',
-      label: 'Insights',
-      icon: <EyeIcon className="w-4 h-4" />,
-      description: 'Deep analysis and contract insights',
-      helpTopic: 'insights-clause-analysis'
     },
     ...(isTestMode ? [{
       id: 'test-suite',
@@ -181,17 +172,6 @@ const FinalEnhancedHomeContent: React.FC = () => {
               <DocumentAnalyticsDashboard documents={[]} />
               <div className="absolute top-4 right-4 z-10">
                 <HelpButton topicId="analytics-overview" position="left" />
-              </div>
-            </div>
-          </ErrorBoundary>
-        );
-      case 'insights':
-        return (
-          <ErrorBoundary>
-            <div className="relative">
-              <DocumentInsights />
-              <div className="absolute top-4 right-4 z-10">
-                <HelpButton topicId="insights-clause-analysis" position="left" />
               </div>
             </div>
           </ErrorBoundary>

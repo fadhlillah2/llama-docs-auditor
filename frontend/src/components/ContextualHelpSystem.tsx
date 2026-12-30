@@ -17,7 +17,7 @@ export interface HelpTopic {
   title: string;
   content: string;
   type: TooltipType;
-  category: 'getting-started' | 'upload' | 'chat' | 'analytics' | 'insights' | 'advanced';
+  category: 'getting-started' | 'upload' | 'chat' | 'analytics' | 'advanced';
   keywords: string[];
   relatedTopics?: string[];
   action?: {
@@ -117,10 +117,10 @@ export const HelpProvider: React.FC<HelpProviderProps> = ({ children, customTopi
     {
       id: 'upload-processing',
       title: 'Document Processing',
-      content: 'Your document goes through AI-powered analysis including content extraction, semantic understanding, and knowledge base creation. This usually takes 10-30 seconds.',
+      content: 'The text is extracted from your document, split into chunks and indexed so that your questions can be matched to it. This usually takes 10-30 seconds.',
       type: 'info',
       category: 'upload',
-      keywords: ['processing', 'analysis', 'ai', 'time', 'duration', 'wait']
+      keywords: ['processing', 'time', 'duration', 'wait']
     },
 
     // Chat Help
@@ -155,36 +155,10 @@ export const HelpProvider: React.FC<HelpProviderProps> = ({ children, customTopi
     {
       id: 'analytics-overview',
       title: 'Document Analytics',
-      content: 'View comprehensive insights about your documents including risk distribution, clause categorization, compliance scoring, and activity patterns.',
+      content: 'See how many documents in your latest upload are processed, still processing or failed, and how many there are of each file type.',
       type: 'info',
       category: 'analytics',
-      keywords: ['analytics', 'insights', 'dashboard', 'statistics', 'metrics']
-    },
-    {
-      id: 'analytics-risk-scores',
-      title: 'Understanding Risk Scores',
-      content: 'Risk scores are calculated based on factors like ambiguous language, unfavorable terms, missing clauses, and compliance issues. Higher scores indicate greater attention needed.',
-      type: 'help',
-      category: 'analytics',
-      keywords: ['risk', 'scores', 'assessment', 'danger', 'warning', 'levels']
-    },
-
-    // Insights Help
-    {
-      id: 'insights-clause-analysis',
-      title: 'Clause Analysis',
-      content: 'AI automatically identifies and categorizes key clauses like payment terms, liability limitations, termination conditions, and compliance requirements.',
-      type: 'info',
-      category: 'insights',
-      keywords: ['clauses', 'analysis', 'categorization', 'identification', 'key terms']
-    },
-    {
-      id: 'insights-compliance',
-      title: 'Compliance Checking',
-      content: 'Our system checks your contract against common regulatory requirements and best practices, flagging potential issues that may need legal review.',
-      type: 'warning',
-      category: 'insights',
-      keywords: ['compliance', 'regulatory', 'legal', 'requirements', 'checking']
+      keywords: ['analytics', 'dashboard', 'statistics', 'metrics']
     },
 
     // Advanced Features

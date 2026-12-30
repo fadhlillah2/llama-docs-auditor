@@ -46,7 +46,7 @@ const OnboardingTour: React.FC<OnboardingTourProps> = ({
 This guided tour will show you how to:
 • Upload and analyze your documents
 • Chat with your contracts using AI
-• View detailed analytics and insights
+• View document counts by status and type
 
 Ready to transform how you review contracts?`,
       position: 'center',
@@ -116,16 +116,11 @@ The AI provides accurate answers based on your actual document content.`,
     },
     {
       id: 'analytics',
-      title: '📊 View Analytics & Insights',
-      content: `Get comprehensive insights about your documents:
+      title: '📊 View Document Analytics',
+      content: `See the state of your latest upload:
 
-• Document statistics and metrics
-• Risk distribution analysis
-• Compliance scoring
-• Clause categorization
-• Monthly activity tracking
-
-These analytics help you understand your documents at a glance!`,
+• Number of documents processed, processing and failed
+• Number of documents of each file type`,
       target: '[data-tab="analytics"]',
       position: 'bottom',
       action: () => {
@@ -133,33 +128,6 @@ These analytics help you understand your documents at a glance!`,
         if (analyticsTab) {
           analyticsTab.classList.remove('tour-highlight');
         }
-        // Highlight insights tab
-        const insightsTab = document.querySelector('[data-tab="insights"]');
-        if (insightsTab) {
-          insightsTab.classList.add('tour-highlight');
-          insightsTab.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }
-    },
-    {
-      id: 'insights',
-      title: '🔍 Deep Document Analysis',
-      content: `Get detailed analysis with actionable insights:
-
-• Risk assessments and recommendations
-• Compliance checks
-• Key clause identification
-• Financial term analysis
-• Contract summaries
-
-Save hours of manual review with AI-powered analysis!`,
-      target: '[data-tab="insights"]',
-      position: 'bottom',
-      action: () => {
-        // Clean up all highlights
-        document.querySelectorAll('.tour-highlight').forEach(el => {
-          el.classList.remove('tour-highlight');
-        });
       }
     },
     {
@@ -185,7 +153,7 @@ Works perfectly on your phone and tablet!`,
 ✅ Upload high-quality documents
 ✅ Ask follow-up questions for details
 ✅ Review the AI-provided sources
-✅ Use analytics to track document patterns
+✅ Use the Analytics tab to check whether a document was processed
 
 Need help? Look for the help icons (❓) throughout the app!`,
       position: 'center',
@@ -198,7 +166,7 @@ Need help? Look for the help icons (❓) throughout the app!`,
 
 You now have everything you need to:
 • Upload and analyze contracts efficiently
-• Get instant AI-powered insights
+• Get answers from your documents
 • Make informed decisions faster
 
 Ready to start? Upload your first document and begin your AI-powered contract analysis journey!`,
@@ -372,7 +340,6 @@ Ready to start? Upload your first document and begin your AI-powered contract an
       upload: '📁',
       chat: '💬',
       analytics: '📊',
-      insights: '🔍',
       mobile: '📱',
       tips: '💡',
       complete: '🎉'

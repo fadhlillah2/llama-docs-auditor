@@ -29,43 +29,9 @@ export interface PerformanceStats {
 }
 
 // Chat API Types
-export interface ChatApiRequest {
-  prompt: string;
-  chatHistory?: string;
-  session_id?: string;
-  max_tokens?: number;
-  temperature?: number;
-}
-
-export interface ChatApiResponse {
-  status?: 'success' | 'error';
-  result?: string;
-  error?: string;
-  session_id?: string;
-  query_time?: number;
-  performance_stats?: QueryPerformanceStats;
-  source_documents?: SourceDocument[];
-}
-
-export interface QueryPerformanceStats {
-  query_time: number;
-  total_queries: number;
-  cache_hits: number;
-  retrieval_time?: number;
-  generation_time?: number;
-}
-
-export interface SourceDocument {
-  page_content: string;
-  metadata?: DocumentMetadata;
-  score?: number;
-}
-
-export interface DocumentMetadata {
-  source?: string;
-  page?: number;
-  chunk_id?: string;
-  doc_type?: string;
+export interface ChatHistoryEntry {
+  type: 'human' | 'ai';
+  content: string;
 }
 
 // Session Management API Types
@@ -75,7 +41,6 @@ export interface SessionListResponse {
 }
 
 export interface SessionSummary {
-  file_name: string;
   created_at: string;
   query_count: number;
   is_initialized: boolean;
@@ -148,6 +113,7 @@ export interface ChatMessage {
   timestamp?: string;
   id?: string;
   type?: 'user' | 'assistant' | 'system' | 'error';
+  sessionId?: string | null; // upload the message is about
 }
 
 export interface NotificationConfig {

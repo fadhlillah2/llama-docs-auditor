@@ -10,7 +10,6 @@ import {
   DocumentTextIcon,
   ChatBubbleLeftRightIcon,
   ChartBarIcon,
-  EyeIcon,
   XMarkIcon,
   ChevronRightIcon
 } from '@heroicons/react/24/outline';
@@ -29,7 +28,6 @@ const HelpWidget: React.FC = () => {
     { id: 'upload', name: 'Upload Documents', icon: <DocumentTextIcon className="w-4 h-4" />, color: 'text-blue-400' },
     { id: 'chat', name: 'Chat & Analysis', icon: <ChatBubbleLeftRightIcon className="w-4 h-4" />, color: 'text-green-400' },
     { id: 'analytics', name: 'Analytics', icon: <ChartBarIcon className="w-4 h-4" />, color: 'text-cyan-400' },
-    { id: 'insights', name: 'Insights', icon: <EyeIcon className="w-4 h-4" />, color: 'text-orange-400' },
     { id: 'advanced', name: 'Advanced', icon: <BeakerIcon className="w-4 h-4" />, color: 'text-pink-400' }
   ];
 

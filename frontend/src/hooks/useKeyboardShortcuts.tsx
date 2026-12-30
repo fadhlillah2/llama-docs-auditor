@@ -8,7 +8,6 @@ interface ShortcutHandlers {
   onUpload?: () => void;
   onDocuments?: () => void;
   onAnalytics?: () => void;
-  onInsights?: () => void;
   onHelp?: () => void;
   onNextTab?: () => void;
   onPrevTab?: () => void;
@@ -78,13 +77,6 @@ const useKeyboardShortcuts = (handlers: ShortcutHandlers) => {
       case 'a':
         if (isCtrl && !shiftKey && !altKey) {
           handlers.onAnalytics?.();
-          shouldPreventDefault = true;
-        }
-        break;
-
-      case 'i':
-        if (isCtrl && !shiftKey && !altKey) {
-          handlers.onInsights?.();
           shouldPreventDefault = true;
         }
         break;

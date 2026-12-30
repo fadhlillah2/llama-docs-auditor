@@ -6,11 +6,7 @@ import { ChatErrorMessage, ConnectionErrorMessage } from "../components/ErrorDis
 import { ChatTypingIndicator, EnhancedChatTypingIndicator } from "../components/TypingIndicator";
 import MobileChat from "./MobileChat";
 import ApiService from "../services/api";
-import type {
-  ChatMessage,
-  ChatApiRequest,
-  ChatApiResponse
-} from "../types/api";
+import type { ChatMessage } from "../types/api";
 
 
 function Chat(): JSX.Element {
@@ -210,6 +206,7 @@ function Chat(): JSX.Element {
 
     // Generate unique ID for this conversation
     const messageId = `msg-${Date.now()}`;
+    const sessionId = ApiService.getCurrentSessionId();
 
     // Add user message
     const messagesWithUser: ChatMessage[] = [
@@ -218,17 +215,13 @@ function Chat(): JSX.Element {
         position: "right_bubble",
         message: prompt,
         timestamp: new Date().toISOString(),
-        id: `${messageId}-user`
+        id: `${messageId}-user`,
+        sessionId
       }
     ];
     
     setChatMessages(messagesWithUser);
     chatScrollUp();
-
-    const requestData: ChatApiRequest = {
-      chatHistory: JSON.stringify(chatMessages),
-      prompt: prompt,
-    };
 
     // Set timeout to 5 minutes for Groq llama-3.3-70b-versatile model processing
     const controller = new AbortController();
@@ -236,7 +229,7 @@ function Chat(): JSX.Element {
 
     try {
       // Use ApiService for RAG query
-      const response = await ApiService.askQuestion(prompt, JSON.stringify(chatMessages));
+      const response = await ApiService.askQuestion(prompt, chatMessages);
       const resData = response.data;
 
       // Finalize loading state
@@ -259,13 +252,16 @@ function Chat(): JSX.Element {
           position: "right_bubble",
           message: prompt,
           timestamp: new Date().toISOString(),
-          id: `${messageId}-user-final`
+          id: `${messageId}-user-final`,
+          sessionId
         },
         {
           position: "left_bubble",
           message: resData.result || resData.error || "No response received",
           timestamp: new Date().toISOString(),
-          id: `${messageId}-ai-response`
+          id: `${messageId}-ai-response`,
+          type: resData.result ? 'assistant' : 'error',
+          sessionId
         },
       ];
 
@@ -298,7 +294,8 @@ function Chat(): JSX.Element {
           position: "right_bubble",
           message: prompt,
           timestamp: new Date().toISOString(),
-          id: `${messageId}-user-error`
+          id: `${messageId}-user-error`,
+          sessionId
         }
       ];
 

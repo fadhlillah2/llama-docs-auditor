@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useRouter } from 'next/navigation'
+import ApiService from "../services/api";
 
 
 function Upload() {
@@ -13,18 +14,15 @@ function Upload() {
     console.log("File uploading...");
     const formData = new FormData(e.target);
 
-    await fetch("http://127.0.0.1:8081/upload_file", {
-      method: "POST",
-      body: formData,
-    })
-    .then((response) => response.json())
-    .then(data => {
+    await ApiService.uploadDocument(formData.get("file"))
+    .then(({ data }) => {
       console.log(data);
-      alert(JSON.stringify(`${data.message}, status: ${data.status_code}`));
+      alert(JSON.stringify(`${data.message}, status: ${data.status}`));
       router.push('/chat');
     })
     .catch((error) => {
       console.error("Error uploading the file:", error);
+      alert(error.response?.data?.message || error.message);
       });
       
       setIsUploading(false);

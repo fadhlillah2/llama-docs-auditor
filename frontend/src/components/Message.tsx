@@ -175,25 +175,6 @@ function Message({
               </div>
             </div>
           )}
-
-          {/* Confidence Score (Mock for AI responses) */}
-          <div className="flex items-center justify-between mt-2 text-xs text-gray-500">
-            <div className="flex items-center space-x-2">
-              <span>Confidence:</span>
-              <div className="flex space-x-1">
-                {[1,2,3,4,5].map((level) => (
-                  <div
-                    key={level}
-                    className={`w-2 h-2 rounded-full ${
-                      level <= 4 ? 'bg-green-500' : 'bg-gray-600'
-                    }`}
-                  />
-                ))}
-              </div>
-              <span className="text-gray-400">(High)</span>
-            </div>
-            <span>AI-powered analysis</span>
-          </div>
         </div>
       );
     }

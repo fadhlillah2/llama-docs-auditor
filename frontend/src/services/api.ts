@@ -1,4 +1,5 @@
 import axios, { AxiosResponse } from 'axios';
+import type { ChatHistoryEntry, ChatMessage } from '../types/api';
 
 // Browsers treat localhost and 127.0.0.1 as different sites and drop the session cookie
 // between them, so the API is called on the hostname the page was opened with
@@ -73,54 +74,18 @@ export interface AnalyticsData {
   total_documents: number;
   processed_documents: number;
   processing_documents: number;
-  high_risk_documents: number;
-  total_clauses: number;
-  compliance_score: number;
-  avg_processing_time: number;
+  failed_documents: number;
   documents_by_type: { [key: string]: number };
-  risk_distribution: {
-    high: number;
-    medium: number;
-    low: number;
-  };
-  clause_categories: { [key: string]: number };
-  monthly_activity: Array<{
-    month: string;
-    uploads: number;
-    queries: number;
-  }>;
   recent_documents: Array<{
     id: string;
     fileName: string;
     uploadDate: string;
-    status: string;
+    status: 'processed' | 'processing' | 'failed';
     fileSize: number;
     fileType: string;
+    category: string;
+    humanReadableSize: string;
   }>;
-}
-
-export interface DocumentAnalysis {
-  risk_score: number;
-  compliance_score: number;
-  complexity_score: number;
-  total_clauses: number;
-  clause_categories: { [key: string]: number };
-  key_points: string[];
-  insights: Array<{
-    id: string;
-    documentId: string;
-    documentName: string;
-    type: string;
-    title: string;
-    description: string;
-    severity: string;
-    confidence: number;
-    location: string;
-    suggestion: string;
-    timestamp: string;
-  }>;
-  summary: string;
-  overall_score: number;
 }
 
 export interface SessionInfo {
@@ -132,6 +97,25 @@ export interface SessionInfo {
   is_ready: boolean;
   processing_status: string;
 }
+
+// Convert the last four chat bubbles about the current upload to the turns /ask_ai expects
+const toChatHistory = (messages: ChatMessage[]): ChatHistoryEntry[] => {
+  const sessionId = ApiService.getCurrentSessionId();
+  const isAnswer = (message?: ChatMessage) => message?.position === 'left_bubble' && message.type !== 'error';
+
+  return messages
+    .filter((message, index) =>
+      message.sessionId &&
+      message.sessionId === sessionId &&
+      // A question counts only when its answer follows
+      (isAnswer(message) || isAnswer(messages[index + 1]))
+    )
+    .slice(-4)
+    .map(({ position, message }) => ({
+      type: position === 'right_bubble' ? 'human' : 'ai',
+      content: message,
+    }));
+};
 
 // API Service Functions
 export class ApiService {
@@ -169,30 +153,18 @@ export class ApiService {
   /**
    * Query the RAG system with a question
    */
-  static async askQuestion(question: string, chatHistory?: string): Promise<AxiosResponse<ChatResponse>> {
+  static async askQuestion(question: string, chatMessages: ChatMessage[] = []): Promise<AxiosResponse<ChatResponse>> {
     return api.post('/ask_ai', {
       prompt: question,
-      chat_history: chatHistory || JSON.stringify([]),
+      chat_history: toChatHistory(chatMessages),
     });
   }
 
   /**
    * Get analytics data for dashboard
    */
-  static async getAnalyticsData(): Promise<AxiosResponse<{ analytics: AnalyticsData }>> {
+  static async getAnalyticsData(): Promise<AxiosResponse<{ status: string; analytics: AnalyticsData }>> {
     return api.get('/analytics_data');
-  }
-
-  /**
-   * Get detailed document analysis
-   */
-  static async getDocumentAnalysis(sessionId?: string): Promise<AxiosResponse<{
-    status: string;
-    analysis: DocumentAnalysis;
-    session_info: SessionInfo;
-  }>> {
-    const url = sessionId ? `/document_analysis?session_id=${sessionId}` : '/document_analysis';
-    return api.get(url);
   }
 
   /**

@@ -12,38 +12,11 @@ import {
   CurrencyDollarIcon,
   ScaleIcon,
   CalendarIcon,
-  UserGroupIcon,
-  ShieldCheckIcon,
-  LightBulbIcon
+  UserGroupIcon
 } from '@heroicons/react/24/outline';
 import ApiService, { AnalyticsData } from '../services/api';
 
-interface DocumentAnalytics {
-  totalDocuments: number;
-  processedDocuments: number;
-  highRiskDocuments: number;
-  totalClauses: number;
-  complianceScore: number;
-  avgProcessingTime: number;
-  documentsByType: { [key: string]: number };
-  riskDistribution: { high: number; medium: number; low: number };
-  clauseCategories: { [key: string]: number };
-  monthlyActivity: { month: string; uploads: number; queries: number }[];
-}
-
-interface DocumentInsight {
-  id: string;
-  documentId: string;
-  documentName: string;
-  type: 'risk' | 'opportunity' | 'compliance' | 'summary';
-  title: string;
-  description: string;
-  severity: 'high' | 'medium' | 'low';
-  confidence: number;
-  location: string;
-  suggestion?: string;
-  timestamp: string;
-}
+type DocumentCounts = Omit<AnalyticsData, 'recent_documents'>;
 
 interface DocumentAnalyticsProps {
   documents: any[];
@@ -56,12 +29,11 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
   className = '',
   onDocumentSelect
 }) => {
-  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
-  const [insights, setInsights] = useState<any[]>([]);
+  const [analytics, setAnalytics] = useState<DocumentCounts | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedTimeRange, setSelectedTimeRange] = useState<'7d' | '30d' | '90d'>('30d');
-  const [activeTab, setActiveTab] = useState<'overview' | 'insights' | 'comparison'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'comparison'>('overview');
   const [refreshing, setRefreshing] = useState(false);
 
   // Load real analytics data from API
@@ -71,27 +43,7 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
       const response = await ApiService.getAnalyticsData();
       const { analytics } = response.data;
 
-      // Transform API data to match expected format
-      const transformedAnalytics: AnalyticsData = {
-        totalDocuments: analytics.total_documents || 0,
-        processedDocuments: analytics.processed_documents || 0,
-        processingDocuments: analytics.processing_documents || 0,
-        highRiskDocuments: analytics.high_risk_documents || 0,
-        totalClauses: analytics.total_clauses || 0,
-        complianceScore: analytics.compliance_score || 0,
-        avgProcessingTime: analytics.avg_processing_time || 0,
-        documentsByType: analytics.documents_by_type || {},
-        riskDistribution: analytics.risk_distribution || { high: 0, medium: 0, low: 0 },
-        clauseCategories: analytics.clause_categories || {},
-        monthlyActivity: analytics.monthly_activity || [],
-        recentDocuments: analytics.recent_documents || []
-      };
-
-      setAnalytics(transformedAnalytics);
-
-      // Generate insights from recent documents
-      const documentInsights = generateInsightsFromDocuments(analytics.recent_documents || []);
-      setInsights(documentInsights);
+      setAnalytics(analytics);
 
     } catch (error: any) {
       console.error('Failed to load analytics data:', error);
@@ -107,118 +59,26 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
     }
   };
 
-  // Generate insights from documents
-  const generateInsightsFromDocuments = (recentDocs: any[]): any[] => {
-    const insights = [];
-
-    for (const doc of recentDocs.slice(0, 3)) {
-      // Generate mock insights based on document status
-      if (doc.status === 'processed') {
-        insights.push({
-          id: `insight-${doc.id}`,
-          documentId: doc.id,
-          documentName: doc.fileName,
-          type: Math.random() > 0.6 ? 'risk' : Math.random() > 0.3 ? 'opportunity' : 'compliance',
-          title: generateInsightTitle(doc.fileName),
-          description: generateInsightDescription(doc.fileName),
-          severity: Math.random() > 0.7 ? 'high' : Math.random() > 0.4 ? 'medium' : 'low',
-          confidence: Math.floor(Math.random() * 20) + 80,
-          location: `Section ${Math.floor(Math.random() * 15) + 1}.${Math.floor(Math.random() * 9) + 1}, Page ${Math.floor(Math.random() * 10) + 1}`,
-          suggestion: generateSuggestion(doc.fileName),
-          timestamp: new Date().toISOString()
-        });
-      }
-    }
-
-    return insights;
-  };
-
-  // Helper functions for generating mock insights
-  const generateInsightTitle = (fileName: string): string => {
-    const titles = [
-      'Potential Liability Risk Detected',
-      'Favorable Payment Terms Found',
-      'Compliance Issue Identified',
-      'Unusual Clause Detected',
-      'Negotiation Opportunity',
-      'Regulatory Compliance Required'
-    ];
-    return titles[Math.floor(Math.random() * titles.length)];
-  };
-
-  const generateInsightDescription = (fileName: string): string => {
-    const descriptions = [
-      'Analysis reveals potential risks that may require attention',
-      'Document contains favorable terms that could be advantageous',
-      'Missing compliance elements that should be addressed',
-      'Unusual clause language that differs from industry standards',
-      'Opportunity for negotiation on key terms',
-      'Regulatory compliance gaps identified'
-    ];
-    return descriptions[Math.floor(Math.random() * descriptions.length)];
-  };
-
-  const generateSuggestion = (fileName: string): string => {
-    const suggestions = [
-      'Consider negotiating more favorable terms',
-      'Review with legal counsel before signing',
-      'Add specific compliance clauses to meet requirements',
-      'Compare with industry standard agreements',
-      'Leverage favorable terms in negotiations',
-      'Update document to ensure regulatory compliance'
-    ];
-    return suggestions[Math.floor(Math.random() * suggestions.length)];
-  };
-
   // Get analytics data from localStorage as fallback
-  const getLocalAnalyticsData = (): AnalyticsData | null => {
+  const getLocalAnalyticsData = (): DocumentCounts | null => {
     try {
       const savedDocs = localStorage.getItem('uploadedDocuments');
       if (!savedDocs) return null;
 
       const parsedDocs = JSON.parse(savedDocs);
 
+      const documentsByType: { [key: string]: number } = {};
+      parsedDocs.forEach((d: any) => {
+        const type = d.fileName.split('.').pop().toUpperCase();
+        documentsByType[type] = (documentsByType[type] || 0) + 1;
+      });
+
       return {
-        totalDocuments: parsedDocs.length,
-        processedDocuments: parsedDocs.filter((d: any) => d.status === 'processed').length,
-        processingDocuments: parsedDocs.filter((d: any) => d.status === 'processing').length,
-        highRiskDocuments: Math.floor(parsedDocs.length * 0.15),
-        totalClauses: parsedDocs.length * 20,
-        complianceScore: 85,
-        avgProcessingTime: 45,
-        documentsByType: {
-          'PDF': parsedDocs.filter((d: any) => d.fileName.endsWith('.pdf')).length,
-          'DOCX': parsedDocs.filter((d: any) => d.fileName.endsWith('.docx')).length,
-          'DOC': parsedDocs.filter((d: any) => d.fileName.endsWith('.doc')).length,
-          'TXT': parsedDocs.filter((d: any) => d.fileName.endsWith('.txt')).length,
-        },
-        riskDistribution: {
-          high: Math.floor(parsedDocs.length * 0.15),
-          medium: Math.floor(parsedDocs.length * 0.35),
-          low: Math.floor(parsedDocs.length * 0.50)
-        },
-        clauseCategories: {
-          'Payment Terms': parsedDocs.length * 3,
-          'Termination': parsedDocs.length * 2,
-          'Liability': parsedDocs.length * 4,
-          'Confidentiality': parsedDocs.length * 2,
-        },
-        monthlyActivity: [
-          { month: 'Jan', uploads: 12, queries: 45 },
-          { month: 'Feb', uploads: 19, queries: 67 },
-          { month: 'Mar', uploads: 15, queries: 89 },
-          { month: 'Apr', uploads: 25, queries: 120 },
-          { month: 'May', uploads: 22, queries: 98 },
-          { month: 'Jun', uploads: 30, queries: 145 }
-        ],
-        recentDocuments: parsedDocs.map((doc: any) => ({
-          id: doc.id,
-          fileName: doc.fileName,
-          uploadDate: doc.uploadDate,
-          status: doc.status,
-          fileSize: doc.fileSize,
-          fileType: doc.fileType || 'unknown'
-        }))
+        total_documents: parsedDocs.length,
+        processed_documents: parsedDocs.filter((d: any) => d.status === 'processed').length,
+        processing_documents: parsedDocs.filter((d: any) => d.status === 'processing').length,
+        failed_documents: parsedDocs.filter((d: any) => d.status === 'error').length,
+        documents_by_type: documentsByType
       };
     } catch (error) {
       console.error('Error loading local analytics data:', error);
@@ -237,34 +97,6 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
   useEffect(() => {
     loadAnalyticsData();
   }, [selectedTimeRange]);
-
-  const getSeverityColor = (severity: string) => {
-    switch (severity) {
-      case 'high': return 'text-red-600 bg-red-100';
-      case 'medium': return 'text-yellow-600 bg-yellow-100';
-      case 'low': return 'text-green-600 bg-green-100';
-      default: return 'text-gray-600 bg-gray-100';
-    }
-  };
-
-  const getTypeIcon = (type: string) => {
-    switch (type) {
-      case 'risk': return <ExclamationTriangleIcon className="w-5 h-5" />;
-      case 'opportunity': return <LightBulbIcon className="w-5 h-5" />;
-      case 'compliance': return <ShieldCheckIcon className="w-5 h-5" />;
-      case 'summary': return <DocumentTextIcon className="w-5 h-5" />;
-      default: return <DocumentTextIcon className="w-5 h-5" />;
-    }
-  };
-
-  const getRiskColor = (level: string) => {
-    switch (level) {
-      case 'high': return 'bg-red-500';
-      case 'medium': return 'bg-yellow-500';
-      case 'low': return 'bg-green-500';
-      default: return 'bg-gray-500';
-    }
-  };
 
   if (loading) {
     return (
@@ -288,7 +120,7 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
         <div className="text-center py-8">
           <ChartBarIcon className="w-12 h-12 text-gray-400 mx-auto mb-4" />
           <h3 className="text-lg font-medium text-gray-900 mb-2">No analytics available</h3>
-          <p className="text-gray-500">Upload documents to see analytics and insights.</p>
+          <p className="text-gray-500">Upload documents to see analytics.</p>
         </div>
       </div>
     );
@@ -302,7 +134,7 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
           <div>
             <h3 className="text-lg font-medium text-gray-900">Document Analytics</h3>
             <p className="text-sm text-gray-500 mt-1">
-              AI-powered insights and analysis of your contract documents
+              Documents in your latest upload by processing status and file type
             </p>
           </div>
 
@@ -342,7 +174,7 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
       {/* Tabs */}
       <div className="border-b border-gray-200">
         <nav className="flex space-x-8 px-6" aria-label="Tabs">
-          {['overview', 'insights', 'comparison'].map((tab) => (
+          {['overview', 'comparison'].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab as any)}
@@ -379,10 +211,7 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-blue-600 text-sm font-medium">Total Documents</p>
-                      <p className="text-2xl font-bold text-blue-900">{analytics.totalDocuments}</p>
-                      <p className="text-blue-700 text-xs mt-1">
-                        {analytics.processedDocuments} processed
-                      </p>
+                      <p className="text-2xl font-bold text-blue-900">{analytics.total_documents}</p>
                     </div>
                     <DocumentTextIcon className="w-8 h-8 text-blue-500" />
                   </div>
@@ -392,17 +221,14 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
                   initial={{ scale: 0.95 }}
                   animate={{ scale: 1 }}
                   transition={{ delay: 0.2 }}
-                  className="bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-lg border border-red-200"
+                  className="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-lg border border-green-200"
                 >
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-red-600 text-sm font-medium">High Risk Items</p>
-                      <p className="text-2xl font-bold text-red-900">{analytics.highRiskDocuments}</p>
-                      <p className="text-red-700 text-xs mt-1">
-                        {analytics.totalClauses} total clauses
-                      </p>
+                      <p className="text-green-600 text-sm font-medium">Processed</p>
+                      <p className="text-2xl font-bold text-green-900">{analytics.processed_documents}</p>
                     </div>
-                    <ExclamationTriangleIcon className="w-8 h-8 text-red-500" />
+                    <CheckCircleIcon className="w-8 h-8 text-green-500" />
                   </div>
                 </motion.div>
 
@@ -410,17 +236,14 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
                   initial={{ scale: 0.95 }}
                   animate={{ scale: 1 }}
                   transition={{ delay: 0.3 }}
-                  className="bg-gradient-to-br from-green-50 to-green-100 p-4 rounded-lg border border-green-200"
+                  className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg border border-purple-200"
                 >
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-green-600 text-sm font-medium">Compliance Score</p>
-                      <p className="text-2xl font-bold text-green-900">{analytics.complianceScore}%</p>
-                      <p className="text-green-700 text-xs mt-1">
-                        Industry benchmark: 82%
-                      </p>
+                      <p className="text-purple-600 text-sm font-medium">Processing</p>
+                      <p className="text-2xl font-bold text-purple-900">{analytics.processing_documents}</p>
                     </div>
-                    <ShieldCheckIcon className="w-8 h-8 text-green-500" />
+                    <ClockIcon className="w-8 h-8 text-purple-500" />
                   </div>
                 </motion.div>
 
@@ -428,160 +251,37 @@ const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
                   initial={{ scale: 0.95 }}
                   animate={{ scale: 1 }}
                   transition={{ delay: 0.4 }}
-                  className="bg-gradient-to-br from-purple-50 to-purple-100 p-4 rounded-lg border border-purple-200"
+                  className="bg-gradient-to-br from-red-50 to-red-100 p-4 rounded-lg border border-red-200"
                 >
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-purple-600 text-sm font-medium">Avg Processing</p>
-                      <p className="text-2xl font-bold text-purple-900">{analytics.avgProcessingTime}s</p>
-                      <p className="text-purple-700 text-xs mt-1">
-                        -15% from last month
-                      </p>
+                      <p className="text-red-600 text-sm font-medium">Failed</p>
+                      <p className="text-2xl font-bold text-red-900">{analytics.failed_documents}</p>
                     </div>
-                    <ClockIcon className="w-8 h-8 text-purple-500" />
+                    <ExclamationTriangleIcon className="w-8 h-8 text-red-500" />
                   </div>
                 </motion.div>
               </div>
 
-              {/* Charts Row */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Document Types Distribution */}
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <h4 className="text-sm font-medium text-gray-900 mb-4">Document Types</h4>
-                  <div className="space-y-3">
-                    {Object.entries(analytics.documentsByType).map(([type, count]) => (
-                      <div key={type} className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600">{type}</span>
-                        <div className="flex items-center">
-                          <div className="w-24 bg-gray-200 rounded-full h-2 mr-3">
-                            <div
-                              className="bg-cyan-500 h-2 rounded-full"
-                              style={{ width: `${(count / analytics.totalDocuments) * 100}%` }}
-                            ></div>
-                          </div>
-                          <span className="text-sm font-medium text-gray-900">{count}</span>
+              {/* Document Types Distribution */}
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <h4 className="text-sm font-medium text-gray-900 mb-4">Document Types</h4>
+                <div className="space-y-3">
+                  {Object.entries(analytics.documents_by_type).map(([type, count]) => (
+                    <div key={type} className="flex items-center justify-between">
+                      <span className="text-sm text-gray-600">{type}</span>
+                      <div className="flex items-center">
+                        <div className="w-24 bg-gray-200 rounded-full h-2 mr-3">
+                          <div
+                            className="bg-cyan-500 h-2 rounded-full"
+                            style={{ width: `${analytics.total_documents ? (count / analytics.total_documents) * 100 : 0}%` }}
+                          ></div>
                         </div>
+                        <span className="text-sm font-medium text-gray-900">{count}</span>
                       </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Risk Distribution */}
-                <div className="bg-gray-50 p-4 rounded-lg">
-                  <h4 className="text-sm font-medium text-gray-900 mb-4">Risk Distribution</h4>
-                  <div className="space-y-3">
-                    {Object.entries(analytics.riskDistribution).map(([level, count]) => (
-                      <div key={level} className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600 capitalize">{level} Risk</span>
-                        <div className="flex items-center">
-                          <div className="w-24 bg-gray-200 rounded-full h-2 mr-3">
-                            <div
-                              className={`${getRiskColor(level)} h-2 rounded-full`}
-                              style={{ width: `${(count / analytics.totalDocuments) * 100}%` }}
-                            ></div>
-                          </div>
-                          <span className="text-sm font-medium text-gray-900">{count}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* Clause Categories */}
-              <div className="mt-6 bg-gray-50 p-4 rounded-lg">
-                <h4 className="text-sm font-medium text-gray-900 mb-4">Clause Categories Found</h4>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  {Object.entries(analytics.clauseCategories).map(([category, count]) => (
-                    <div key={category} className="text-center">
-                      <div className="text-2xl font-bold text-cyan-600">{count}</div>
-                      <div className="text-xs text-gray-600 mt-1">{category}</div>
                     </div>
                   ))}
                 </div>
-              </div>
-            </motion.div>
-          )}
-
-          {activeTab === 'insights' && (
-            <motion.div
-              key="insights"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-            >
-              <div className="space-y-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h4 className="text-sm font-medium text-gray-900">AI-Generated Insights</h4>
-                  <span className="text-xs text-gray-500">
-                    {insights.length} insights found across {analytics.totalDocuments} documents
-                  </span>
-                </div>
-
-                {insights.map((insight, index) => (
-                  <motion.div
-                    key={insight.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.1 }}
-                    className={`border rounded-lg p-4 ${
-                      insight.type === 'risk' ? 'border-red-200 bg-red-50' :
-                      insight.type === 'opportunity' ? 'border-green-200 bg-green-50' :
-                      insight.type === 'compliance' ? 'border-yellow-200 bg-yellow-50' :
-                      'border-blue-200 bg-blue-50'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-start space-x-3 flex-1">
-                        <div className={`p-2 rounded-lg ${
-                          insight.type === 'risk' ? 'bg-red-100 text-red-600' :
-                          insight.type === 'opportunity' ? 'bg-green-100 text-green-600' :
-                          insight.type === 'compliance' ? 'bg-yellow-100 text-yellow-600' :
-                          'bg-blue-100 text-blue-600'
-                        }`}>
-                          {getTypeIcon(insight.type)}
-                        </div>
-
-                        <div className="flex-1">
-                          <div className="flex items-center space-x-2 mb-1">
-                            <h5 className="text-sm font-medium text-gray-900">{insight.title}</h5>
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${getSeverityColor(insight.severity)}`}>
-                              {insight.severity}
-                            </span>
-                            <span className="text-xs text-gray-500">
-                              {insight.confidence}% confidence
-                            </span>
-                          </div>
-
-                          <p className="text-sm text-gray-700 mb-2">{insight.description}</p>
-
-                          <div className="flex items-center space-x-4 text-xs text-gray-500 mb-2">
-                            <span>📍 {insight.location}</span>
-                            <span>📄 {insight.documentName}</span>
-                          </div>
-
-                          {insight.suggestion && (
-                            <div className="bg-white bg-opacity-70 rounded p-2">
-                              <p className="text-xs text-gray-600">
-                                <strong>💡 Suggestion:</strong> {insight.suggestion}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center space-x-2 ml-4">
-                        <button className="text-cyan-600 hover:text-cyan-700 text-xs font-medium">
-                          View
-                        </button>
-                        <button className="text-gray-600 hover:text-gray-700 text-xs font-medium">
-                          Dismiss
-                        </button>
-                      </div>
-                    </div>
-                  </motion.div>
-                ))}
               </div>
             </motion.div>
           )}
