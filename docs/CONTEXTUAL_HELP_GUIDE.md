@@ -16,7 +16,7 @@ The Contextual Help System provides users with relevant, timely assistance throu
 ### Key Features
 
 - **5 Tooltip Types**: Info, Help, Warning, Tip, Tutorial with distinct visual styles
-- **6 Help Categories**: Getting Started, Upload, Chat, Analytics, Insights, Advanced
+- **5 Help Categories**: Getting Started, Upload, Chat, Analytics, Advanced
 - **Smart Positioning**: Auto-positioning tooltips that adapt to screen boundaries
 - **Search Functionality**: Full-text search across all help topics
 - **Context Awareness**: Help topics tied to specific application features
@@ -211,16 +211,8 @@ interface HelpTopic {
 - Response understanding
 
 ### Analytics
-- Dashboard navigation
-- Metric explanations
-- Data interpretation
-- Export options
-
-### Insights
-- Analysis explanations
-- Risk assessment
-- Compliance checking
-- Clause identification
+- Document counts in your latest upload by processing status
+- Document counts in your latest upload by file type
 
 ### Advanced
 - Power user features
