@@ -162,6 +162,22 @@ class TestImageWithoutReadableText(unittest.TestCase):
                     self.assertIsNone(loader._extract_text_from_image(path))
                     self.assertEqual(loader.load_document(), [])
 
+    def test_only_the_uploaded_image_stays_in_its_folder(self):
+        for case, outcome in (('no text', {'return_value': []}), ('error', {'side_effect': RuntimeError('ocr')})):
+            readtext = MagicMock(**outcome)
+            easyocr = MagicMock(Reader=lambda *args, **kwargs: MagicMock(readtext=readtext))
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, 'scan.png')
+                Image.new('RGB', (40, 40), 'white').save(path)
+                loader = LoadDocuments(path)
+                with patch.dict(sys.modules, {'easyocr': easyocr}), \
+                        patch('rag.easyocr_implementation.easyocr', easyocr), \
+                        patch.object(loader, '_check_tesseract', return_value=False), \
+                        patch.object(loader, '_extract_with_kerasocr', return_value=None):
+                    self.assertEqual(loader.load_document(), [])
+                self.assertEqual(readtext.call_count, 9)  # six edited copies, then three basic attempts
+                self.assertEqual(os.listdir(folder), ['scan.png'])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

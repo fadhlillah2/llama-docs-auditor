@@ -10,8 +10,10 @@ import io
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from contextlib import contextmanager
 from datetime import timedelta
 from types import SimpleNamespace
 from unittest import mock
@@ -89,6 +91,37 @@ class UploadFlowTestCase(unittest.TestCase):
     def ask(self, question, **fields):
         return self.client.post('/ask_ai', json={'prompt': question, **fields})
 
+    @contextmanager
+    def held_processing(self):
+        """Keep uploads in processing until the yielded event is set; also yields the files being read."""
+        release, reading = threading.Event(), []
+        load_document = rag_pipeline.LoadDocuments.load_document
+
+        def wait_then_load(loader):
+            reading.append(loader.uploaded_files)
+            release.wait(5)
+            return load_document(loader)
+
+        with mock.patch.object(rag_pipeline.LoadDocuments, 'load_document', wait_then_load):
+            try:
+                yield release, reading
+            finally:
+                release.set()
+                self.wait_for(lambda: not self.processing_sessions())
+
+    def processing_sessions(self):
+        return [data for data in list(server.session_manager.sessions.values()) if data.processing]
+
+    def wait_for(self, condition):
+        deadline = time.time() + 10
+        while not condition():
+            self.assertLess(time.time(), deadline, 'timed out')
+            time.sleep(0.02)
+
+    def session_id(self):
+        with self.client.session_transaction() as cookie:
+            return cookie['rag_session_id']
+
     def analytics(self):
         response = self.client.get('/analytics_data')
         self.assertEqual(response.status_code, 200)
@@ -129,11 +162,21 @@ class TestVisitorsAreSeparate(UploadFlowTestCase):
 
     def test_same_file_name_keeps_each_visitors_content(self):
         first, second = server.app.test_client(), server.app.test_client()
-        with server.session_manager.lock:  # keeps background processing waiting for both uploads
+        both_reading = threading.Barrier(2, timeout=5)  # passes only when both uploads are processed at once
+        load_document = rag_pipeline.LoadDocuments.load_document
+
+        def load_together(loader):
+            both_reading.wait()
+            return load_document(loader)
+
+        with mock.patch.object(rag_pipeline.LoadDocuments, 'load_document', load_together):
             self.client = first
             self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
             self.client = second
             self.upload('lease.txt', b'The monthly rent is 9900 dollars.')
+            self.final_status()
+            self.client = first
+            self.final_status()
 
         for client, own, other in ((first, '4200', '9900'), (second, '9900', '4200')):
             self.client = client
@@ -197,6 +240,7 @@ class TestVisitorsAreSeparate(UploadFlowTestCase):
 class TestUploadsAreDeletedWithTheSession(UploadFlowTestCase):
 
     def end_sessions(self):
+        self.wait_for(lambda: not self.processing_sessions())
         with mock.patch.object(server.session_manager, 'session_timeout', timedelta(0)):
             server.session_manager.cleanup_all_sessions()
 
@@ -229,6 +273,124 @@ class TestUploadsAreDeletedWithTheSession(UploadFlowTestCase):
             server.session_manager.create_session(os.path.join(folder, 'lease.txt'))
             self.end_sessions()
             self.assertEqual(os.listdir(folder), ['other.txt'])
+
+
+class TestProcessingLeavesOthersFree(UploadFlowTestCase):
+
+    def test_ready_visitor_is_served_while_another_upload_is_processed(self):
+        self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
+        self.assertEqual(self.final_status()['status'], 'ready')
+        ready, waiting = self.client, server.app.test_client()
+
+        with self.held_processing() as (release, reading):
+            self.client = waiting
+            self.upload('slow.txt', b'The notice period is 45 days.')
+            self.wait_for(lambda: reading)
+
+            self.client = ready
+            self.assertEqual(self.client.get('/status').get_json()['status'], 'ready')
+            self.assertIn('4200 dollars', self.ask('How much is the rent?').get_json()['result'])
+            self.client = waiting
+            self.assertEqual(self.client.get('/status').get_json()['status'], 'processing')
+
+            release.set()
+            self.assertEqual(self.final_status()['status'], 'ready')
+
+    def test_session_removed_during_processing_stays_removed(self):
+        with self.held_processing() as (release, reading):
+            self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
+            self.wait_for(lambda: reading)
+            server.session_manager.cleanup_session(self.session_id())
+            self.assertTrue(os.path.exists(reading[0]))  # still being read
+
+            release.set()
+            self.wait_for(lambda: not os.path.exists(os.path.dirname(reading[0])))
+            self.assertEqual(self.client.get('/status').status_code, 404)
+
+    def test_session_does_not_expire_during_processing(self):
+        with self.held_processing() as (release, reading):
+            self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
+            self.wait_for(lambda: reading)
+            with mock.patch.object(server.session_manager, 'session_timeout', timedelta(0)):
+                server.session_manager.cleanup_all_sessions()
+            release.set()
+            self.assertEqual(self.final_status()['status'], 'ready')
+
+    def test_a_session_is_processed_once(self):
+        with self.held_processing() as (_, reading):
+            self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
+            self.wait_for(lambda: reading)
+            self.assertFalse(server.session_manager.initialize_qa_chain(self.session_id()))
+            self.assertEqual(len(reading), 1)
+
+    def test_a_library_that_exits_does_not_leave_the_session_processing(self):
+        with mock.patch.object(rag_pipeline.LoadDocuments, 'load_document', side_effect=SystemExit):
+            self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
+            self.assertEqual(self.final_status()['status'], 'failed')
+
+    def test_embedding_model_is_downloaded_once(self):
+        downloads, downloaded = [], threading.Event()
+
+        def embed(texts):  # like the ChromaDB default model, which downloads itself on first use
+            if not downloaded.is_set():
+                downloads.append(threading.get_ident())
+                time.sleep(0.2)
+                downloaded.set()
+            return [[1.0, 0.0] for _ in texts]
+
+        with mock.patch.object(rag_pipeline.EmbeddingsCreator, 'create_embeddings', lambda self: embed):
+            threads = [threading.Thread(target=rag_pipeline.EmbeddingsCreator().embed_documents, args=(['text'],))
+                       for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(len(downloads), 1)
+
+
+class TestRateLimits(UploadFlowTestCase):
+
+    def test_questions_do_not_use_up_the_uploads(self):
+        for _ in range(5):
+            self.assertEqual(self.ask('How much is the rent?').status_code, 400)
+        self.upload('lease.txt', b'The monthly rent is 4200 dollars.')
+        self.assertEqual(self.final_status()['status'], 'ready')
+
+    def test_each_limit_still_applies(self):
+        limiter = server.RateLimiter()
+        for kind, limit in (('upload', 5), ('query', 30), ('general', 100)):
+            with self.subTest(kind=kind):
+                results = [limiter.is_allowed('10.0.0.1', kind)[0] for _ in range(limit + 1)]
+                self.assertEqual(results, [True] * limit + [False])
+                self.assertTrue(limiter.is_allowed('10.0.0.2', kind)[0])
+
+
+class TestModelFailure(UploadFlowTestCase):
+
+    def setUp(self):
+        super().setUp()
+        failing_model = SimpleNamespace(invoke=mock.Mock(side_effect=RuntimeError('secret detail')))
+        patcher = mock.patch.object(EchoChatModel, 'initialize_chat_model', lambda self: failing_model)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.upload('lease.txt', b'Article 7: the monthly rent is 4200 dollars.')
+        self.assertEqual(self.final_status()['status'], 'ready')
+
+    def test_is_reported_as_an_error_without_internals(self):
+        response = self.ask('How much is the rent?')
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(
+            response.get_json()['error'],
+            'Something went wrong while answering your question. Please try again.',
+        )
+        self.assertNotIn('result', response.get_json())
+        self.assertNotIn('secret detail', response.get_data(as_text=True))
+        self.assertEqual(self.final_status()['session_info']['performance_stats']['errors'], 1)
+
+    def test_section_text_does_not_need_the_model(self):
+        response = self.ask('What does article 7 say?')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('4200 dollars', response.get_json()['result'])
 
 
 class TestRemovedAnalysis(UploadFlowTestCase):

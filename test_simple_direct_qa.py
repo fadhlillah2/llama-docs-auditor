@@ -91,12 +91,7 @@ Provide a thorough answer based on the document context above. If the informatio
             print(f"❌ Error in TestSimpleDirectQAChain: {e}")
             import traceback
             traceback.print_exc()
-            return {
-                'question': inputs.get('question', ''),
-                'answer': f'I apologize, but I encountered an error while processing your question: {str(e)}',
-                'source_documents': [],
-                'chat_history': inputs.get('chat_history', [])
-            }
+            raise
 
 if __name__ == "__main__":
     print("🧪 Testing TestSimpleDirectQAChain class")

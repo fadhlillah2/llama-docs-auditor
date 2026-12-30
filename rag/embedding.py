@@ -3,11 +3,15 @@ import json
 import hashlib
 import asyncio
 import random
+import threading
 from typing import List, Optional
 from concurrent.futures import ThreadPoolExecutor
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# The first use downloads the model into a folder shared by all uploads
+_model_download_lock = threading.Lock()
 
 class EmbeddingsCreator:
     def __init__(self, cache_dir: str = "../cache/embeddings"):
@@ -75,6 +79,8 @@ class EmbeddingsCreator:
             return embeddings_model.embed_documents(texts)
         elif hasattr(embeddings_model, '__call__'):
             # For ChromaDB DefaultEmbeddingFunction, use __call__ method
+            with _model_download_lock:
+                embeddings_model(texts[:1])
             return embeddings_model(texts)
         else:
             # Fallback to cached method

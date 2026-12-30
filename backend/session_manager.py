@@ -47,6 +47,7 @@ class SessionData:
     performance_stats: Dict[str, Any] = None
     error: Optional[str] = None  # why processing failed, shown to the user
     file_paths: List[str] = None  # every file of the session, a batch has several
+    processing: bool = False  # the pipeline is reading the file right now
     
     def __post_init__(self):
         if self.file_paths is None:
@@ -102,57 +103,68 @@ class SessionManager:
     def initialize_qa_chain(self, session_id: str) -> bool:
         """Initialize QA chain for a session."""
         with self.lock:
-            try:
-                session = self.sessions.get(session_id)
-                if not session:
-                    print(f"❌ Session not found: {session_id[:8]}...")
-                    return False
+            session = self.sessions.get(session_id)
+            if not session:
+                print(f"❌ Session not found: {session_id[:8]}...")
+                return False
 
-                if not self._is_session_valid(session):
-                    print(f"❌ Session expired: {session_id[:8]}...")
-                    self._cleanup_session(session_id)
-                    return False
+            if not self._is_session_valid(session):
+                print(f"❌ Session expired: {session_id[:8]}...")
+                self._cleanup_session(session_id)
+                return False
 
-                # Check if QA chain already exists
-                if session.qa_chain is not None:
-                    session.last_accessed = datetime.now()
-                    print(f"✓ QA chain already initialized for session: {session_id[:8]}...")
-                    return True
-
-                # Verify file exists before processing
-                if not os.path.exists(session.file_path):
-                    print(f"❌ File not found: {session.file_path}")
-                    session.error = SETUP_FAILED_MESSAGE
-                    return False
-
-                print(f"📁 Using file path: {session.file_path}")
-
-                # Initialize RAG pipeline with FULL FILE PATH
-                print(f"🚀 Initializing QA chain for session: {session_id[:8]}...")
-                rag_pipeline = RAGPipeline(
-                    uploaded_file=session.file_path,  # FIXED: Pass full path, not just filename
-                    vector_db_path=self.vector_db_path
-                )
-
-                qa_chain = rag_pipeline.qa_chain()
-                if qa_chain is None:
-                    print(f"❌ Failed to create QA chain for session: {session_id[:8]}...")
-                    session.error = rag_pipeline.error or SETUP_FAILED_MESSAGE
-                    return False
-
-                # Store QA chain in session
-                session.qa_chain = qa_chain
+            # Check if QA chain already exists
+            if session.qa_chain is not None:
                 session.last_accessed = datetime.now()
-
-                print(f"✓ QA chain initialized successfully for session: {session_id[:8]}...")
+                print(f"✓ QA chain already initialized for session: {session_id[:8]}...")
                 return True
 
-            except Exception as e:
-                print(f"❌ Failed to initialize QA chain for session {session_id[:8]}...: {e}")
-                import traceback
-                traceback.print_exc()  # Print full traceback for debugging
+            if session.processing:
+                print(f"⏳ Session is already being processed: {session_id[:8]}...")
+                return False
+
+            # Verify file exists before processing
+            if not os.path.exists(session.file_path):
+                print(f"❌ File not found: {session.file_path}")
                 session.error = SETUP_FAILED_MESSAGE
                 return False
+
+            print(f"📁 Using file path: {session.file_path}")
+            session.processing = True
+
+        # Processing takes long, so the lock is free here for the other sessions
+        qa_chain = None
+        error = SETUP_FAILED_MESSAGE
+        try:
+            # Initialize RAG pipeline with FULL FILE PATH
+            print(f"🚀 Initializing QA chain for session: {session_id[:8]}...")
+            rag_pipeline = RAGPipeline(
+                uploaded_file=session.file_path,  # FIXED: Pass full path, not just filename
+                vector_db_path=self.vector_db_path
+            )
+            qa_chain = rag_pipeline.qa_chain()
+            error = rag_pipeline.error or SETUP_FAILED_MESSAGE
+        except BaseException as e:  # a library that exits must not leave the session in processing
+            print(f"❌ Failed to initialize QA chain for session {session_id[:8]}...: {e}")
+            import traceback
+            traceback.print_exc()  # Print full traceback for debugging
+
+        with self.lock:
+            session.processing = False
+            if self.sessions.get(session_id) is not session:
+                print(f"🧹 Session removed during processing: {session_id[:8]}...")
+                self._remove_files(session)
+                return False
+
+            session.last_accessed = datetime.now()
+            if qa_chain is None:
+                print(f"❌ Failed to create QA chain for session: {session_id[:8]}...")
+                session.error = error
+                return False
+
+            session.qa_chain = qa_chain
+            print(f"✓ QA chain initialized successfully for session: {session_id[:8]}...")
+            return True
     
     def get_qa_chain(self, session_id: str) -> Optional[Any]:
         """Get QA chain for a session."""
@@ -281,8 +293,13 @@ class SessionManager:
     
     def _is_session_valid(self, session: SessionData) -> bool:
         """Check if session is still valid (not expired)."""
-        return datetime.now() - session.last_accessed < self.session_timeout
+        return session.processing or datetime.now() - session.last_accessed < self.session_timeout
     
+    def _remove_files(self, session: SessionData) -> None:
+        """Delete every uploaded file of a session."""
+        for file_path in session.file_paths:
+            remove_upload(file_path)
+
     def _cleanup_session(self, session_id: str) -> bool:
         """Internal method to cleanup a session."""
         try:
@@ -294,8 +311,8 @@ class SessionManager:
                     session.qa_chain = None
                 
                 del self.sessions[session_id]
-                for file_path in session.file_paths:
-                    remove_upload(file_path)
+                if not session.processing:  # otherwise initialize_qa_chain removes them when it is done
+                    self._remove_files(session)
                 print(f"🧹 Cleaned up session: {session_id[:8]}...")
                 return True
             return False

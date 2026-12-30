@@ -526,7 +526,7 @@ class RateLimiter:
     """Simple in-memory rate limiter."""
     
     def __init__(self):
-        self.requests = defaultdict(deque)  # IP -> deque of request timestamps
+        self.requests = defaultdict(deque)  # (IP, endpoint type) -> deque of request timestamps
         self.limits = {
             'upload': {'requests': 5, 'window': 300},    # 5 uploads per 5 minutes
             'query': {'requests': 30, 'window': 60},     # 30 queries per minute
@@ -539,7 +539,7 @@ class RateLimiter:
         window_start = now - timedelta(seconds=self.limits[endpoint_type]['window'])
         
         # Clean old requests outside window
-        client_requests = self.requests[client_ip]
+        client_requests = self.requests[(client_ip, endpoint_type)]
         while client_requests and client_requests[0] < window_start:
             client_requests.popleft()
         
@@ -1501,10 +1501,17 @@ def query_endpoint():
                     print(f"✅ Found section directly: {section_response[:100]}...")
 
         # Invoke QA chain
-        response_node = qa_chain.invoke({
-            "question": user_question,
-            "chat_history": chat_history
-        })
+        try:
+            response_node = qa_chain.invoke({
+                "question": user_question,
+                "chat_history": chat_history
+            })
+        except Exception as e:
+            if not section_response:
+                raise
+            # The section text comes from the document, so it does not need the model
+            print(f"⚠️ Model call failed, answering with the section text only: {e}")
+            response_node = {}
 
         # Override with section response if found
         if section_response:
@@ -1554,7 +1561,7 @@ def query_endpoint():
         print(f"❌ Query error: {e}")
         
         return jsonify({
-            'error': f"An error occurred while processing your question: {str(e)}",
+            'error': 'Something went wrong while answering your question. Please try again.',
             'response_time': round(response_time, 2)
         }), 500
 

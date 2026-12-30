@@ -13,6 +13,12 @@ except ImportError:
 from PIL import Image, ImageEnhance, ImageFilter
 import numpy as np
 from typing import Dict, Any, Optional, Tuple
+import shutil
+import tempfile
+import threading
+
+# The first use downloads the EasyOCR models into a folder shared by all uploads
+_easyocr_load_lock = threading.Lock()
 
 class LoadDocuments:
     def __init__(self, uploaded_files):
@@ -476,7 +482,8 @@ class LoadDocuments:
                 from rag.easyocr_implementation import EasyOCRProcessor
 
                 # Initialize EasyOCR processor with Indonesian and English support
-                processor = EasyOCRProcessor(languages=['en', 'id'], gpu=False)
+                with _easyocr_load_lock:
+                    processor = EasyOCRProcessor(languages=['en', 'id'], gpu=False)
 
                 # Process image with enhanced preprocessing
                 result = processor.process_image(image_path)
@@ -503,7 +510,8 @@ class LoadDocuments:
             processed_image = self._preprocess_for_screenshot(image_path)
 
             # Initialize reader for Indonesian and English
-            reader = easyocr.Reader(['id', 'en'], gpu=False)
+            with _easyocr_load_lock:
+                reader = easyocr.Reader(['id', 'en'], gpu=False)
 
             # Read text from image with multiple attempts
             all_results = []
@@ -1148,7 +1156,9 @@ Recommendations:
         """Load image file and extract text using OCR with quality assessment."""
         try:
             # Extract text using OCR with confidence scoring
-            ocr_result = self._extract_text_from_image(file_path)
+            # OCR saves edited copies next to the image, so it gets a folder that is deleted afterwards
+            with tempfile.TemporaryDirectory() as folder:
+                ocr_result = self._extract_text_from_image(shutil.copy(file_path, folder))
 
             if not ocr_result:
                 print(f"No OCR result could be obtained from image: {file_path}")
