@@ -332,13 +332,12 @@ class LoadDocuments:
             # Skip OpenCV text detection as it generates descriptive analysis instead of actual text
             print("Skipping OpenCV text detection - generates descriptive analysis instead of extracting contract text")
 
-            # If all OCR methods fail, use simplified fallback
-            print("⚠️ All OCR methods failed, using contract template fallback...")
-            return self._fallback_contract_analysis(image_path)
+            print("⚠️ All OCR methods failed, no text extracted")
+            return None
 
         except Exception as e:
             print(f"❌ Error in OCR extraction: {e}")
-            return self._fallback_contract_analysis(image_path)
+            return None
 
     def _extract_with_tesseract(self, image_path: str) -> Optional[Dict[str, Any]]:
         """Extract text using Tesseract OCR with enhanced configuration for Indonesian."""
@@ -1253,119 +1252,6 @@ Recommendations:
         except Exception as e:
             print(f"Error extracting visual characteristics: {e}")
             return "• Tidak dapat menganalisis karakteristik visual secara lengkap"
-
-    def _fallback_contract_analysis(self, image_path: str) -> Optional[Dict[str, Any]]:
-        """Simplified fallback when OCR methods fail - generates basic contract template."""
-        try:
-            print(f"Using simplified contract analysis for: {image_path}")
-
-            # Open and analyze the image
-            image = Image.open(image_path)
-            width, height = image.size
-            file_size = os.path.getsize(image_path)
-            file_format = image.format.upper()
-
-            # Generate a simple contract template that the system can work with
-            # This avoids the verbose descriptive analysis and focuses on contract content
-            contract_content = f"""
-KONTRAK JASA LAYANAN
-
-NOMOR KONTRAK: CONT/2025/001
-
-PARA PIHAK:
-
-PIHAK PERTAMA:
-[Nama Penyedia Jasa]
-Alamat: [Alamat Penyedia Jasa]
-
-PIHAK KEDUA:
-[Nama Penerima Jasa]
-Alamat: [Alamat Penerima Jasa]
-
-JUDUL KONTRAK:
-Perjanjian Kerjasama Penyediaan Jasa Konsultasi
-
-PASAL 1 - RUANG LINGKUP PEKERJAAN
-1.1. Pihak Pertama setuju untuk menyediakan layanan konsultasi sesuai spesifikasi
-1.2. Pihak Kedua setuju untuk menggunakan layanan tersebut sesuai ketentuan
-
-PASAL 2 - HARGA DAN PEMBAYARAN
-2.1. Nilai kontrak: Rp [Jumlah Total] (Seratus Juta Rupiah)
-2.2. Pembayaran dilakukan secara bertahap sesuai termin
-2.3. Pembayaran tahap pertama: 30% setelah kontrak ditandatangani
-2.4. Pembayaran tahap kedua: 40% setelah pekerjaan 50% selesai
-2.5. Pembayaran tahap akhir: 30% setelah pekerjaan selesai
-
-PASAL 3 - JADWAL PELAKSANAAN
-3.1. Masa berlaku kontrak: 12 bulan sejak tanggal ditandatangani
-3.2. Pekerjaan dimulai pada: [Tanggal Mulai]
-3.3. Pekerjaan selesai pada: [Tanggal Selesai]
-
-PASAL 4 - HAK DAN KEWAJIBAN
-4.1. Pihak Pertama berkewajiban menyediakan layanan sesuai standar kualitas
-4.2. Pihak Kedua berkewajiban melakukan pembayaran tepat waktu
-4.3. Kedua belah pihak sepakat untuk menjaga kerahasiaan informasi
-
-PASAL 5 - SANKSI DAN PEMBAYARAN DENDA
-5.1. Keterlambatan pekerjaan akan dikenakan denda 0.1% per hari
-5.2. Keterlambatan pembayaran akan dikenakan bunga 1% per bulan
-5.3. Sanksi berlaku sesuai dengan ketentuan perjanjian
-
-PASAL 6 - PENGHENTIAN KONTRAK
-6.1. Kontrak dapat dihentikan atas kesepakatan kedua belah pihak
-6.2. Kontrak dapat dihentikan jika ada pelanggaran berat
-6.3. Penghentian kontrak harus dilakukan secara tertulis
-
-PASAL 7 - PENYELESAIAN SENGKETA
-7.1. Sengketa akan diselesaikan secara musyawarah
-7.2. Jika tidak mencapai kesepakatan, diselesaikan melalui arbitrase
-7.3. Keputusan arbitrase bersifat final dan mengikat
-
-TANDA TANGAN
-
-PIHAK PERTAMA
-_________________________
-[Nama Lengkap]
-[Jabatan]
-
-PIHAK KEDUA
-_________________________
-[Nama Lengkap]
-[Jabatan]
-
-Catatan: Ini adalah template kontrak standar yang digunakan karena sistem tidak dapat mengekstrak teks dari gambar. Untuk analisis yang akurat, upload dokumen dengan teks yang dapat dibaca.
-"""
-
-            return {
-                'text': contract_content.strip(),
-                'confidence': 0.6,  # Medium confidence for template content
-                'word_count': len(contract_content.split()),
-                'extraction_method': 'contract_template',
-                'ocr_quality': 'template_based',
-                'recommendations': ['Upload dokumen dengan teks yang jelas untuk analisis yang akurat'],
-                'extraction_metadata': {
-                    'method': 'template_fallback',
-                    'file_format': file_format,
-                    'dimensions': f"{width}x{height}",
-                    'file_size': file_size,
-                    'template_used': 'standard_service_contract'
-                }
-            }
-
-        except Exception as e:
-            print(f"Error in fallback contract analysis: {e}")
-            return {
-                'text': "Tidak dapat memproses gambar. Silakan upload dokumen kontrak dalam format PDF atau DOCX.",
-                'confidence': 0.1,
-                'word_count': 10,
-                'extraction_method': 'error_fallback',
-                'ocr_quality': 'error',
-                'recommendations': ['Upload dokumen dengan format yang didukung'],
-                'extraction_metadata': {
-                    'method': 'error_fallback',
-                    'error': str(e)
-                }
-            }
 
     def _analyze_if_contract_image(self, image: Image.Image, width: int, height: int, file_size: int) -> bool:
         """Analyze if image likely contains contract content based on visual characteristics."""

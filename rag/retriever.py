@@ -132,6 +132,10 @@ class SimpleRetriever(BaseRetriever):
             object.__setattr__(self, '_tfidf_vectorizer', None)
             object.__setattr__(self, '_tfidf_matrix', None)
     
+    def get_relevant_documents(self, query: str) -> List[Document]:
+        """Public method for LangChain compatibility."""
+        return self._get_relevant_documents(query)
+
     def _get_relevant_documents(self, query: str, *, run_manager: CallbackManagerForRetrieverRun = None) -> List[Document]:
         if not self._chunks or not self._embeddings:
             return []
@@ -461,7 +465,7 @@ class Retriever:
         self.documents = documents
         self.embedding = embedding
         self.persist_directory = persist_directory
-        self._use_chromadb = True  # Feature flag for ChromaDB usage
+        self._use_chromadb = False  # its "contract_documents" collection is shared by all sessions and skips hybrid and clause search
         
     def get_retriever(self):
         try:

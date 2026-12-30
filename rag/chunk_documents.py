@@ -15,14 +15,16 @@ class ChunkDocuments:
             page.page_content = re.sub(r'([a-z])([A-Z])', r'\1 \2', page.page_content)
             # Fix BusinessDay -> Business Day and similar patterns
             page.page_content = re.sub(r'(Business|Working|Calendar)(Day|Week)', r'\1 \2', page.page_content)
-            # Fix specific patterns like "Daymeans" -> "Day means"
-            page.page_content = re.sub(r'(Day|Week|Act|Law|Agreement)([a-z])', r'\1 \2', page.page_content)
-            # Fix patterns like "priorto" -> "prior to", "afteritis" -> "after it is"
-            page.page_content = re.sub(r'(prior|after|other|than|from|with|for)([a-z])', r'\1 \2', page.page_content)
-            # Fix "meansany" -> "means any" and similar patterns
-            page.page_content = re.sub(r'(means)([a-z])', r'\1 \2', page.page_content)
-            # Fix "anyday" -> "any day", "otherthan" -> "other than", etc.
-            page.page_content = re.sub(r'(any|other|than|from|with|for|which|that|this|when|where|here|there)([a-z])', r'\1 \2', page.page_content)
+            # Only known joined words: splitting on prefixes breaks "information" or "within"
+            for joined, spaced in (
+                (r'\b(day)(means)\b', r'\1 \2'),
+                (r'\b(prior)(to)\b', r'\1 \2'),
+                (r'\b(after)(it)(is)\b', r'\1 \2 \3'),
+                (r'\b(means)(any)\b', r'\1 \2'),
+                (r'\b(any)(day)\b', r'\1 \2'),
+                (r'\b(other)(than)\b', r'\1 \2'),
+            ):
+                page.page_content = re.sub(joined, spaced, page.page_content, flags=re.IGNORECASE)
             # Fix common PDF concatenation issues
             page.page_content = re.sub(r'([a-z]{2,})([A-Z][a-z]+)', r'\1 \2', page.page_content)
             # Fix specific concatenated words that appear in contracts

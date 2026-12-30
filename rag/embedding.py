@@ -147,7 +147,11 @@ class EmbeddingsCreator:
 
         # Generate new embedding
         embeddings_model = self.create_embeddings()
-        embedding = embeddings_model.embed_query(text)
+        if hasattr(embeddings_model, 'embed_documents'):
+            embedding = embeddings_model.embed_query(text)
+        else:
+            # ChromaDB functions take a list of texts and return numpy vectors, which JSON cannot store
+            embedding = [float(value) for value in embeddings_model([text])[0]]
         self._save_to_cache(cache_key, embedding, text)
 
         return embedding

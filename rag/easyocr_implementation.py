@@ -4,6 +4,7 @@ Enhanced image-to-text extraction with multi-language support
 """
 
 import os
+import re
 import cv2
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
@@ -231,11 +232,6 @@ class EasyOCRProcessor:
 
         # Fix common Indonesian OCR errors
         corrections = {
-            'I0': '10',  # Number zero vs letter O confusion
-            'O0': '00',
-            'l': '1',    # Lowercase L vs number 1 in numbers
-            'S': '5',    # Letter S vs number 5 in numbers
-            'rn': 'm',   # Common OCR issue in Indonesian text
             'vv': 'w',   # Double v vs w
             'R p': 'Rp', # Indonesian Rupiah symbol
             'R p.': 'Rp.',
@@ -245,6 +241,13 @@ class EasyOCRProcessor:
 
         for wrong, correct in corrections.items():
             text = text.replace(wrong, correct)
+
+        # Misread digits, only in groups that already contain a digit ("l00", "RpS00"), never in words
+        text = re.sub(
+            r'(?:\b|(?<=Rp))[lSIO]*\d[\dlSIO]*\b',
+            lambda m: m.group().replace('I0', '10').replace('O0', '00').replace('l', '1').replace('S', '5'),
+            text,
+        )
 
         # Preserve Indonesian currency symbols and formatting
         text = text.replace('Rp', 'Rp ')
