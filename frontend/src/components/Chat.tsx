@@ -95,56 +95,35 @@ function Chat(): JSX.Element {
         timestamp: new Date().toISOString()
       };
 
-      const existingHistory = localStorage.getItem('conversationHistory');
-      const history = existingHistory ? JSON.parse(existingHistory) : {};
-      
       if (currentSessionId) {
-        history[currentSessionId] = conversationData;
-        localStorage.setItem('conversationHistory', JSON.stringify(history));
+        localStorage.setItem('conversationHistory', JSON.stringify({ [currentSessionId]: conversationData }));
       }
     } catch (error) {
       console.error('Error saving conversation history:', error);
     }
   }, [chatMessages, currentSessionId]);
 
-  const loadConversationHistory = useCallback((sessionId?: string) => {
+  const loadConversationHistory = useCallback(() => {
     try {
       const existingHistory = localStorage.getItem('conversationHistory');
       if (!existingHistory) return;
 
-      const history = JSON.parse(existingHistory);
-      const targetSessionId = sessionId || getActiveSessionId();
-      
-      if (targetSessionId && history[targetSessionId]) {
-        const conversationData = history[targetSessionId];
+      // Earlier versions saved one conversation per session, the newest one last
+      const conversationData: any = Object.values(JSON.parse(existingHistory)).pop();
+
+      if (Array.isArray(conversationData?.messages)) {
         setChatMessages(conversationData.messages);
-        setCurrentSessionId(targetSessionId);
-        console.log(`Loaded conversation history for session: ${targetSessionId}`);
+        setCurrentSessionId(conversationData.sessionId);
+        console.log(`Loaded conversation history for session: ${conversationData.sessionId}`);
       }
     } catch (error) {
       console.error('Error loading conversation history:', error);
     }
   }, []);
 
-  const getActiveSessionId = useCallback(() => {
-    // Try to get session ID from recent documents
-    try {
-      const documents = localStorage.getItem('uploadedDocuments');
-      if (documents) {
-        const parsedDocs = JSON.parse(documents);
-        if (parsedDocs.length > 0) {
-          // Return the most recent document's session ID
-          return parsedDocs[parsedDocs.length - 1].sessionId;
-        }
-      }
-    } catch (error) {
-      console.error('Error getting active session ID:', error);
-    }
-    return null;
-  }, []);
-
   const startNewConversation = useCallback(() => {
     latestRequest.current++;
+    localStorage.removeItem('conversationHistory');
     setIsLoading(false);
     setChatMessages([
       {
@@ -161,7 +140,6 @@ function Chat(): JSX.Element {
 
   const clearConversationHistory = useCallback(() => {
     if (window.confirm('Are you sure you want to clear all conversation history? This action cannot be undone.')) {
-      localStorage.removeItem('conversationHistory');
       startNewConversation();
     }
   }, [startNewConversation]);

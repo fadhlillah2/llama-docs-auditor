@@ -105,6 +105,7 @@ describe('A conversation', () => {
       upload(lease, nda)
       await ask('q2').answer('a2')
       expect(screen.getByText(/Session: 81c2f04d/)).toBeInTheDocument()
+      expect(Object.keys(JSON.parse(localStorage.getItem('conversationHistory')))).toEqual(['81c2f04d...'])
       page.unmount()
       render(<Chat />)
       expect(bubbles()).toEqual(['q1', 'a1', 'q2', 'a2'])
@@ -119,6 +120,60 @@ describe('A conversation', () => {
       render(<Chat />)
       expect(bubbles()).toEqual(['q1', 'a1', 'q2'])
     })
+  })
+
+  describe('after a reload', () => {
+    const reload = (page) => {
+      page.unmount()
+      return render(<Chat />)
+    }
+
+    test('stays empty when New Chat was pressed', async () => {
+      const page = render(<Chat />)
+      await ask('q1').answer('a1')
+      fireEvent.click(screen.getByText('New Chat'))
+      reload(page)
+      expect(bubbles()).toEqual([])
+    })
+
+    test('has only the questions asked since New Chat', async () => {
+      const page = render(<Chat />)
+      await ask('q1').answer('a1')
+      upload(lease, nda)
+      fireEvent.click(screen.getByText('New Chat'))
+      await ask('q2').answer('a2')
+      reload(page)
+      expect(bubbles()).toEqual([welcome, 'q2', 'a2'])
+    })
+
+    test('has the question asked after the newest document was deleted', async () => {
+      upload(lease, nda)
+      const page = render(<Chat />)
+      await ask('q1').answer('a1')
+      setDocuments(lease)
+      await ask('q2').answer('a2')
+      reload(page)
+      expect(bubbles()).toEqual(['q1', 'a1', 'q2', 'a2'])
+    })
+
+    test('has the newest of several conversations saved earlier', () => {
+      const saved = (sessionId, message) => ({ sessionId, messages: [{ position: 'right_bubble', message }] })
+      localStorage.setItem('conversationHistory', JSON.stringify({
+        '5537a9e0...': saved('5537a9e0...', 'q1'),
+        '81c2f04d...': saved('81c2f04d...', 'q2'),
+      }))
+      render(<Chat />)
+      expect(bubbles()).toEqual(['q2'])
+      expect(screen.getByText(/Session: 81c2f04d/)).toBeInTheDocument()
+    })
+
+    test.each(['{', 'null', '{}', '[]', '"text"', '{"5537a9e0...":null}', '{"5537a9e0...":{}}'])(
+      'is empty when the saved data is %s', (data) => {
+        localStorage.setItem('conversationHistory', data)
+        render(<Chat />)
+        expect(bubbles()).toEqual([])
+      }
+    )
   })
 
   describe('waiting for an answer', () => {
