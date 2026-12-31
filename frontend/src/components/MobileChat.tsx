@@ -113,7 +113,6 @@ const MobileChat: React.FC<MobileChatProps> = ({
     const isDownSwipe = distance > 50;
 
     if (isDownSwipe && chatContainerRef.current) {
-      const scrollHeight = chatContainerRef.current.scrollHeight;
       const scrollTop = chatContainerRef.current.scrollTop;
       const isAtTop = scrollTop === 0;
 

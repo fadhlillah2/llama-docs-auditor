@@ -1,9 +1,8 @@
-import React, { useState, useCallback, KeyboardEvent, useEffect } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import Message from "../components/Message";
 import Svg from "../components/Svg";
-import LoadingSpinner, { ChatLoadingIndicator } from "../components/LoadingSpinner";
 import { ChatErrorMessage, ConnectionErrorMessage } from "../components/ErrorDisplay";
-import { ChatTypingIndicator, EnhancedChatTypingIndicator } from "../components/TypingIndicator";
+import { EnhancedChatTypingIndicator } from "../components/TypingIndicator";
 import MobileChat from "./MobileChat";
 import ApiService from "../services/api";
 import type { ChatMessage } from "../types/api";
@@ -228,10 +227,6 @@ function Chat(): JSX.Element {
     setChatMessages(messagesWithUser);
     chatScrollUp();
 
-    // Set timeout to 5 minutes for Groq llama-3.3-70b-versatile model processing
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
-
     try {
       // Use ApiService for RAG query
       const response = await ApiService.askQuestion(prompt, earlierMessages);
@@ -314,13 +309,6 @@ function Chat(): JSX.Element {
     askAI(chatMessages[chatMessages.length - 1]?.message, chatMessages.slice(0, -1));
   };
 
-  const handleKeyPress = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Enter' && !isLoading) {
-      e.preventDefault();
-      askAI();
-    }
-  };
-
   // Enhanced contextual suggestions with document awareness
   const [contextualSuggestions, setContextualSuggestions] = useState([
     "What are the payment terms?",
@@ -342,7 +330,7 @@ function Chat(): JSX.Element {
       const parsedDocs = JSON.parse(documents);
       const docNames = parsedDocs.map((doc: any) => doc.fileName.toLowerCase());
 
-      let smartSuggestions: string[] = [];
+      const smartSuggestions: string[] = [];
 
       // Document type-specific suggestions
       if (docNames.some((name: string) => name.includes('nda') || name.includes('confidential'))) {

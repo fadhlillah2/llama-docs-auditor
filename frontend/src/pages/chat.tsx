@@ -7,7 +7,7 @@ const Home: React.FC = () =>{
     
       <Chat/> 
     
-  )
-}
+  );
+};
 
 export default Home;

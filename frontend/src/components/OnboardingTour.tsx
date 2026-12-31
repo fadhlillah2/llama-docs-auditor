@@ -1,14 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import Swal from 'sweetalert2';
-import {
-  DocumentTextIcon,
-  ChatBubbleLeftRightIcon,
-  ChartBarIcon,
-  EyeIcon,
-  ArrowRightIcon,
-  PlayIcon,
-  CheckCircleIcon
-} from '@heroicons/react/24/outline';
 
 interface TourStep {
   id: string;
@@ -34,8 +25,6 @@ const OnboardingTour: React.FC<OnboardingTourProps> = ({
   onSkip,
   forceShow = false
 }) => {
-  const [currentStep, setCurrentStep] = useState(0);
-
   const tourSteps: TourStep[] = [
     {
       id: 'welcome',
@@ -180,8 +169,6 @@ Ready to start? Upload your first document and begin your AI-powered contract an
       completeTour();
       return;
     }
-
-    setCurrentStep(stepIndex);
 
     // Execute step action if available
     if (step.action) {

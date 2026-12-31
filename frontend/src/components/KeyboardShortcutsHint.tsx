@@ -170,7 +170,7 @@ const KeyboardShortcutsHint: React.FC = () => {
       {/* Trigger Button */}
       <button
         ref={dragRef}
-        onClick={(e) => !isDragging && toggleVisible()}
+        onClick={() => !isDragging && toggleVisible()}
         onMouseDown={handleMouseDown}
         onTouchStart={handleTouchStart}
         className={`fixed p-3 bg-cyan-600 text-white rounded-full shadow-lg hover:bg-cyan-700 transition-all duration-200 z-40 ${

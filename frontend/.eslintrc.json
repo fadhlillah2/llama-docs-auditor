@@ -1,9 +1,8 @@
 {
   "extends": [
     "next/core-web-vitals",
-    "@next/eslint-plugin-next/recommended",
     "eslint:recommended",
-    "@typescript-eslint/recommended"
+    "plugin:@typescript-eslint/recommended"
   ],
   "parser": "@typescript-eslint/parser",
   "plugins": [
@@ -23,7 +22,6 @@
     "@typescript-eslint/no-explicit-any": "warn",
     "@typescript-eslint/explicit-function-return-type": "warn",
     "@typescript-eslint/no-inferrable-types": "error",
-    "@typescript-eslint/prefer-const": "error",
     
     // React specific rules
     "react/jsx-uses-react": "off", // Not needed in Next.js
@@ -41,13 +39,10 @@
     "prefer-const": "error",
     "no-var": "error",
     "eqeqeq": "error",
-    "curly": "error",
+    "curly": ["error", "multi-line"],
     
     // Code style rules
-    "indent": ["error", 2],
-    "quotes": ["error", "double"],
     "semi": ["error", "always"],
-    "comma-dangle": ["error", "never"],
     "object-curly-spacing": ["error", "always"],
     "array-bracket-spacing": ["error", "never"],
     

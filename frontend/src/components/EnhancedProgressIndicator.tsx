@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   DocumentTextIcon,
   CpuChipIcon,
@@ -23,7 +23,6 @@ interface EnhancedProgressIndicatorProps {
   fileName?: string | undefined;
   fileType?: string;
   fileSize?: string | undefined;
-  onError?: (error: string) => void;
   onComplete?: () => void;
   onCancel?: () => void;
 }
@@ -33,7 +32,6 @@ const EnhancedProgressIndicator: React.FC<EnhancedProgressIndicatorProps> = ({
   fileName = 'Document',
   fileType = 'PDF',
   fileSize,
-  onError,
   onComplete,
   onCancel
 }) => {

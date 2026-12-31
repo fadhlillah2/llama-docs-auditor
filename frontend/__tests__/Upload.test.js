@@ -11,7 +11,6 @@ jest.mock('axios', () => {
   }
   return { __esModule: true, default: { create: () => instance } }
 })
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
 jest.mock('sweetalert2', () => ({ fire: jest.fn() }))
 
 const file = new File(['Rent is 500 per month.'], 'lease.txt', { type: 'text/plain' })

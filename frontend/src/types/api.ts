@@ -126,5 +126,4 @@ export interface NotificationConfig {
   position?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'center';
   timerProgressBar?: boolean;
   showConfirmButton?: boolean;
-  confirmButtonColor?: string;
 }

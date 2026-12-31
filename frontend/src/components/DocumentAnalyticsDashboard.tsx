@@ -5,27 +5,18 @@ import {
   ChartBarIcon,
   ExclamationTriangleIcon,
   CheckCircleIcon,
-  ClockIcon,
-  ShareIcon,
-  EyeIcon,
-  CurrencyDollarIcon,
-  CalendarIcon,
-  UserGroupIcon
+  ClockIcon
 } from '@heroicons/react/24/outline';
 import ApiService, { AnalyticsData } from '../services/api';
 
 type DocumentCounts = Omit<AnalyticsData, 'recent_documents'>;
 
 interface DocumentAnalyticsProps {
-  documents: any[];
   className?: string;
-  onDocumentSelect?: (document: any) => void;
 }
 
 const DocumentAnalyticsDashboard: React.FC<DocumentAnalyticsProps> = ({
-  documents,
-  className = '',
-  onDocumentSelect
+  className = ''
 }) => {
   const [analytics, setAnalytics] = useState<DocumentCounts | null>(null);
   const [loading, setLoading] = useState(true);

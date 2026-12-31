@@ -1,7 +1,6 @@
 import { useState, FormEvent, useCallback, DragEvent } from "react";
-import { useRouter } from 'next/navigation';
 import Swal from 'sweetalert2';
-import { DocumentProcessingLoader, UploadProgressIndicator } from "../components/LoadingSpinner";
+import { UploadProgressIndicator } from "../components/LoadingSpinner";
 import EnhancedProgressIndicator from "../components/EnhancedProgressIndicator";
 import ApiService from "../services/api";
 import type { NotificationConfig } from "../types/api";
@@ -18,14 +17,12 @@ interface DocumentPreview {
 }
 
 function Upload(): JSX.Element {
-  const router = useRouter();
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadStatus, setUploadStatus] = useState<string>('');
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStage, setUploadStage] = useState<'uploading' | 'processing' | 'complete' | 'error'>('uploading');
   const [fileName, setFileName] = useState<string>('');
   const [enableMultiUpload, setEnableMultiUpload] = useState<boolean>(false);
-  const [batchResults, setBatchResults] = useState<any>(null);
 
   // Enhanced upload states
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
@@ -253,7 +250,6 @@ function Upload(): JSX.Element {
       });
 
       if (result.success) {
-        setBatchResults(result.batch_results);
         setUploadProgress(100);
         setUploadStage('complete');
 
@@ -698,16 +694,6 @@ function Upload(): JSX.Element {
           setShowEnhancedProgress(false);
           setCurrentProcessingFile(null);
           setIsUploading(false);
-        }}
-        onError={(error) => {
-          setShowEnhancedProgress(false);
-          setCurrentProcessingFile(null);
-          showSwalNotification({
-            icon: 'error',
-            title: 'Processing Failed',
-            text: error,
-            confirmButtonColor: '#dc2626'
-          });
         }}
       />
     </div>

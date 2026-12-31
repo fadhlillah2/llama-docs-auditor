@@ -251,8 +251,8 @@ export class ApiService {
    */
   static async pollProcessingStatus(
     onProgress?: (status: string, message: string) => void,
-    interval: number = 2000,
-    maxAttempts: number = 60
+    interval = 2000,
+    maxAttempts = 60
   ): Promise<{ status: string; message?: string; session_info?: SessionInfo | undefined }> {
     let attempts = 0;
 
@@ -310,7 +310,7 @@ export class ApiService {
 
       // Upload document
       const uploadResponse = await this.uploadDocument(file);
-      const { session_id, status, processing_status } = uploadResponse.data;
+      const { session_id, status } = uploadResponse.data;
 
       if (status !== 'success') {
         return { success: false, error: 'Upload failed' };
@@ -387,7 +387,6 @@ export class ApiService {
       }
 
       if (onProgress) {
-        const successRate = (batch_results.files_processed / batch_results.total_files) * 100;
         onProgress({
           stage: 'processing',
           message: `Processing ${batch_results.files_processed} of ${batch_results.total_files} files...`,
@@ -418,7 +417,6 @@ export class ApiService {
       }
 
       if (onProgress) {
-        const successRate = (batch_results.files_processed / batch_results.total_files) * 100;
         onProgress({
           stage: 'completed',
           message: `Batch processing complete: ${batch_results.files_processed}/${batch_results.total_files} files processed successfully`,

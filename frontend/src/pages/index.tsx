@@ -148,7 +148,7 @@ const Home: React.FC = () => {
               <div className="tab-content">
                 {activeTab === 'upload' && <Upload />}
                 {activeTab === 'documents' && <DocumentManager className="h-full" />}
-                {activeTab === 'analytics' && <DocumentAnalyticsDashboard documents={[]} />}
+                {activeTab === 'analytics' && <DocumentAnalyticsDashboard />}
               </div>
             </div>
           )}
@@ -182,7 +182,7 @@ const Home: React.FC = () => {
         <KeyboardShortcutsHint />
 
       </div>
-  )
-}
+  );
+};
 
 export default Home;
