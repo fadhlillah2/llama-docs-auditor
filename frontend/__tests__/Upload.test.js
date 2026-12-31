@@ -1,105 +1,83 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import axios from 'axios'
+import Swal from 'sweetalert2'
 import Upload from '../src/components/Upload'
 
-// Mock Next.js navigation
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({
-    push: jest.fn(),
-    pathname: '/',
-  })
-}))
+jest.mock('axios', () => {
+  const instance = {
+    get: jest.fn(),
+    post: jest.fn(),
+    interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } },
+  }
+  return { __esModule: true, default: { create: () => instance } }
+})
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
+jest.mock('sweetalert2', () => ({ fire: jest.fn() }))
 
-// Mock SweetAlert2
-jest.mock('sweetalert2', () => ({
-  fire: jest.fn()
-}))
+const file = new File(['Rent is 500 per month.'], 'lease.txt', { type: 'text/plain' })
 
-// Mock fetch
-global.fetch = jest.fn()
+const upload = async () => {
+  render(<Upload />)
+  fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } })
+  await screen.findByText('Selected Documents (1)')
+  const button = screen.getByRole('button', { name: 'Upload and analyze documents' })
+  expect(button).toBeEnabled()
+  fireEvent.click(button)
+}
 
-describe('Upload Component', () => {
+const expectToast = (toast) => waitFor(() => expect(Swal.fire).toHaveBeenCalledWith(expect.objectContaining(toast)))
+
+describe('Uploading one file', () => {
+  const { get, post } = axios.create()
+
   beforeEach(() => {
     jest.clearAllMocks()
-    fetch.mockResolvedValue({
-      json: () => Promise.resolve({ message: 'File uploaded successfully' })
-    })
+    localStorage.clear()
+    get.mockResolvedValue({ data: { status: 'ready', message: 'Ready', processing_complete: true } })
+    post.mockResolvedValue({ data: { status: 'success', session_id: '5537a9e0...', message: 'ok' } })
   })
 
-  test('renders upload component', () => {
+  test('shows the page with the button off until a file is chosen', () => {
     render(<Upload />)
-    
-    // Check for main elements
-    expect(screen.getByText(/Upload your file here/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Submit/i })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /Upload Your Documents/ })).toBeInTheDocument()
+    expect(document.querySelector('input[type="file"]')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload and analyze documents' })).toBeDisabled()
   })
 
-  test('displays file input', () => {
-    render(<Upload />)
-    
-    // The file input should be present
-    const fileInput = document.querySelector('input[type="file"]')
-    expect(fileInput).toBeInTheDocument()
+  test('sends the file once and lists the document', async () => {
+    await upload()
+    await expectToast({ title: 'File uploaded successfully!', icon: 'success' })
+    expect(post).toHaveBeenCalledTimes(1)
+    expect(post.mock.calls[0][0]).toBe('/upload_file')
+    const sent = post.mock.calls[0][1].getAll('file')
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toBe(file) // toEqual treats any two files as equal
+    expect(JSON.parse(localStorage.getItem('uploadedDocuments'))).toEqual([
+      expect.objectContaining({ fileName: 'lease.txt', fileSize: 22, status: 'processed', sessionId: '5537a9e0...' }),
+    ])
   })
 
-  test('shows loading state when uploading', async () => {
-    render(<Upload />)
-    
-    const form = document.querySelector('form')
-    const fileInput = document.querySelector('input[type="file"]')
-    
-    // Create a test file
-    const file = new File(['test content'], 'test.pdf', { type: 'application/pdf' })
-    
-    // Simulate file selection and form submission
-    if (fileInput) {
-      fireEvent.change(fileInput, { target: { files: [file] } })
-    }
-    
-    if (form) {
-      fireEvent.submit(form)
-      
-      // Check for loading state
-      await waitFor(() => {
-        expect(screen.getByText(/Loading.../i)).toBeInTheDocument()
-      })
-    }
+  test('shows the upload is running and turns the button off', async () => {
+    let finish
+    post.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    await upload()
+    const name = /^(Uploading|Processing) files$/
+    expect(await screen.findByRole('button', { name })).toBeDisabled()
+
+    finish({ data: { status: 'success', session_id: '5537a9e0...', message: 'ok' } })
+    await waitFor(() => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument())
   })
 
-  test('calls fetch with correct URL when form is submitted', async () => {
+  test('asks for a file when there is none', async () => {
     render(<Upload />)
-    
-    const form = document.querySelector('form')
-    
-    if (form) {
-      fireEvent.submit(form)
-      
-      await waitFor(() => {
-        expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:8081/upload_file', {
-          method: 'POST',
-          body: expect.any(FormData)
-        })
-      })
-    }
+    fireEvent.submit(document.querySelector('form'))
+    await expectToast({ title: 'Please select files first' })
+    expect(post).not.toHaveBeenCalled()
   })
 
-  test('shows SweetAlert toast when form is submitted', async () => {
-    const swal = require('sweetalert2')
-    render(<Upload />)
-    
-    const form = document.querySelector('form')
-    
-    if (form) {
-      fireEvent.submit(form)
-      
-      expect(swal.fire).toHaveBeenCalledWith({
-        title: "File loading...",
-        icon: "success",
-        toast: true,
-        timer: 6000,
-        position: 'top-right',
-        timerProgressBar: true,
-        showConfirmButton: false,
-      })
-    }
+  test('shows the reason when the server refuses the upload', async () => {
+    post.mockRejectedValue({ response: { data: { message: 'File size exceeds maximum limit (16MB).' } } })
+    await upload()
+    await expectToast({ title: 'Upload failed', text: 'File size exceeds maximum limit (16MB).' })
   })
 })
