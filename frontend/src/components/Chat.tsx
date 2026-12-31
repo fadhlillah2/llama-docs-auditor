@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import Message from "../components/Message";
 import Svg from "../components/Svg";
 import { ChatErrorMessage, ConnectionErrorMessage } from "../components/ErrorDisplay";
@@ -7,11 +7,22 @@ import MobileChat from "./MobileChat";
 import ApiService from "../services/api";
 import type { ChatMessage } from "../types/api";
 
+const GENERAL_SUGGESTIONS = [
+  "What are the payment terms?",
+  "When can this contract be terminated?",
+  "What are the obligations of each party?",
+  "Are there any liability limitations?",
+  "What is the governing law?",
+  "Is there a confidentiality clause?",
+  "What are the dispute resolution procedures?",
+  "Are there any non-compete restrictions?"
+];
 
 function Chat(): JSX.Element {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const latestRequest = useRef(0); // only the latest request may change the state below
   const [error, setError] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(true);
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
@@ -133,6 +144,8 @@ function Chat(): JSX.Element {
   }, []);
 
   const startNewConversation = useCallback(() => {
+    latestRequest.current++;
+    setIsLoading(false);
     setChatMessages([
       {
         position: "left_bubble",
@@ -180,6 +193,8 @@ function Chat(): JSX.Element {
       return;
     }
 
+    const request = ++latestRequest.current;
+
     if (question === inputText) setInputText(""); // a draft survives Try Again and suggestions
     setSuggestionsVisible(false);
     setIsLoading(true);
@@ -200,7 +215,7 @@ function Chat(): JSX.Element {
 
     stageProgression.forEach(({ stage, progress, delay, message }) => {
       setTimeout(() => {
-        if (isLoading) { // Only update if still loading
+        if (request === latestRequest.current) {
           setLoadingStage(stage);
           setLoadingProgress(progress);
           setLoadingMessage(message);
@@ -211,6 +226,7 @@ function Chat(): JSX.Element {
     // Generate unique ID for this conversation
     const messageId = `msg-${Date.now()}`;
     const sessionId = ApiService.getCurrentSessionId();
+    if (sessionId) setCurrentSessionId(sessionId);
 
     // Add user message
     const messagesWithUser: ChatMessage[] = [
@@ -230,6 +246,8 @@ function Chat(): JSX.Element {
     try {
       // Use ApiService for RAG query
       const response = await ApiService.askQuestion(prompt, earlierMessages);
+      if (request !== latestRequest.current) return;
+
       const resData = response.data;
 
       // A document that is still being processed comes back as 202 without an answer
@@ -243,11 +261,6 @@ function Chat(): JSX.Element {
       // Clear any existing errors on successful response
       setError(null);
       setIsConnected(true);
-
-      // Set session ID if not already set
-      if (!currentSessionId && resData.session_id) {
-        setCurrentSessionId(resData.session_id);
-      }
 
       const finalMessages: ChatMessage[] = [
         ...earlierMessages,
@@ -272,6 +285,8 @@ function Chat(): JSX.Element {
       chatScrollUp();
 
     } catch (err: any) {
+      if (request !== latestRequest.current) return;
+
       console.error("Chat API Error:", err);
 
       const errorMessage = err.response?.data?.error ||
@@ -296,10 +311,12 @@ function Chat(): JSX.Element {
       setChatMessages(errorMessages);
       chatScrollUp();
     } finally {
-      setIsLoading(false);
-      setLoadingStage('analyzing');
-      setLoadingProgress(0);
-      setLoadingMessage('');
+      if (request === latestRequest.current) {
+        setIsLoading(false);
+        setLoadingStage('analyzing');
+        setLoadingProgress(0);
+        setLoadingMessage('');
+      }
     }
   }, [inputText, isLoading, chatMessages, chatScrollUp]);
 
@@ -310,16 +327,7 @@ function Chat(): JSX.Element {
   };
 
   // Enhanced contextual suggestions with document awareness
-  const [contextualSuggestions, setContextualSuggestions] = useState([
-    "What are the payment terms?",
-    "When can this contract be terminated?",
-    "What are the obligations of each party?",
-    "Are there any liability limitations?",
-    "What is the governing law?",
-    "Is there a confidentiality clause?",
-    "What are the dispute resolution procedures?",
-    "Are there any non-compete restrictions?"
-  ]);
+  const [contextualSuggestions, setContextualSuggestions] = useState(GENERAL_SUGGESTIONS);
 
   // Smart suggestion generation based on document content
   const generateSmartSuggestions = useCallback(() => {
@@ -375,10 +383,9 @@ function Chat(): JSX.Element {
         }
       }
 
-      // Update suggestions if we have smart ones
-      if (smartSuggestions.length > 0) {
-        setContextualSuggestions(prev => [...Array.from(new Set([...smartSuggestions, ...prev.slice(0, 5)]))]);
-      }
+      setContextualSuggestions(smartSuggestions.length > 0
+        ? Array.from(new Set([...smartSuggestions, ...GENERAL_SUGGESTIONS.slice(0, 5)]))
+        : GENERAL_SUGGESTIONS);
     } catch (error) {
       console.error('Error generating smart suggestions:', error);
     }
