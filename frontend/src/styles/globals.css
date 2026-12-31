@@ -362,9 +362,6 @@ a#send-it {
     min-height: clamp(40px, 25vw, 80px) !important;
   }
 }
-.btn-primary {
-  @apply bg-cyan-600 font-semibold text-white md:mx-0 mx-auto rounded-full py-3 px-6 flex items-center gap-2;
-}
 
 input,
 textarea {
