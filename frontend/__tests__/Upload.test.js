@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import axios from 'axios'
 import Swal from 'sweetalert2'
 import Upload from '../src/components/Upload'
@@ -36,6 +36,8 @@ describe('Uploading one file', () => {
     post.mockResolvedValue({ data: { status: 'success', session_id: '5537a9e0...', message: 'ok' } })
   })
 
+  afterEach(() => jest.useRealTimers())
+
   test('shows the page with the button off until a file is chosen', () => {
     render(<Upload />)
     expect(screen.getByRole('heading', { name: /Upload Your Documents/ })).toBeInTheDocument()
@@ -65,6 +67,23 @@ describe('Uploading one file', () => {
 
     finish({ data: { status: 'success', session_id: '5537a9e0...', message: 'ok' } })
     await waitFor(() => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument())
+  })
+
+  test('leaves nothing chosen after an upload', async () => {
+    await upload()
+    await expectToast({ title: 'File uploaded successfully!' })
+    expect(await screen.findByRole('button', { name: 'Upload and analyze documents' })).toBeDisabled()
+  })
+
+  test('keeps a file that is chosen right after an upload', async () => {
+    jest.useFakeTimers()
+    await upload()
+    await expectToast({ title: 'File uploaded successfully!' })
+    const next = new File(['Rent is 700 per month.'], 'garage.txt', { type: 'text/plain' })
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [next] } })
+    await screen.findByText('garage.txt')
+    act(() => { jest.advanceTimersByTime(2500) })
+    expect(screen.getByText('garage.txt')).toBeInTheDocument()
   })
 
   test('asks for a file when there is none', async () => {

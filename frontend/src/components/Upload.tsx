@@ -412,13 +412,8 @@ function Upload(): JSX.Element {
         showConfirmButton: false,
       });
 
-      // Clear previews and reset after a short delay
-      setTimeout(() => {
-        clearAllPreviews();
-        setUploadProgress(0);
-        setUploadStage('uploading');
-        setFileName('');
-      }, 2000);
+      clearAllPreviews();
+      setFileName('');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       console.error("Error uploading the file:", error);
