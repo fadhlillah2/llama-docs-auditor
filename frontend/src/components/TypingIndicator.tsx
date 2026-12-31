@@ -28,6 +28,7 @@ const TypingIndicator: React.FC<TypingIndicatorProps> = ({
   const renderTypingAnimation = () => {
     switch (variant) {
       case 'dots':
+      default:
         return (
           <div className={`flex items-center ${containerSizeClasses[size]}`}>
             <div className={`${sizeClasses[size]} bg-gray-400 rounded-full animate-pulse`} style={{ animationDelay: '0s', animationDuration: '1.2s' }} />
@@ -55,9 +56,6 @@ const TypingIndicator: React.FC<TypingIndicatorProps> = ({
             <div className={`${sizeClasses[size]} bg-gray-400 rounded-full animate-bounce`} style={{ animationDelay: '0.2s' }} />
           </div>
         );
-
-      default:
-        return renderTypingAnimation();
     }
   };
 
@@ -119,9 +117,9 @@ export const TypewriterIndicator: React.FC<{
       }, speed);
 
       return () => clearTimeout(timeout);
-    } else {
-      setIsTyping(false);
     }
+    setIsTyping(false);
+    return undefined;
   }, [currentIndex, text, speed]);
 
   React.useEffect(() => {

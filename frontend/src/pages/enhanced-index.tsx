@@ -127,12 +127,13 @@ const EnhancedHomeContent: React.FC = () => {
             })
           ];
           const randomError = errors[Math.floor(Math.random() * errors.length)];
-          randomError();
+          randomError?.();
         }
       }, 10000);
 
       return () => clearInterval(interval);
     }
+    return undefined;
   }, [isTestMode, addError, showSuccess, showWarning]);
 
   const renderTabContent = useCallback(() => {
@@ -278,7 +279,6 @@ const EnhancedHome: React.FC = () => {
   return (
     <ErrorHandlerProvider maxErrors={5}>
       <ErrorBoundary
-        title="Application Error"
         enableRetry={true}
         showErrorDetails={process.env.NODE_ENV === 'development'}
         onError={(error, errorInfo, errorId) => {

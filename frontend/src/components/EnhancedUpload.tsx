@@ -23,7 +23,7 @@ interface DocumentPreview {
   type: string;
   lastModified: string;
   isValid: boolean;
-  validationError?: string;
+  validationError?: string | undefined;
 }
 
 const EnhancedUpload: React.FC = () => {
@@ -120,14 +120,15 @@ const EnhancedUpload: React.FC = () => {
       addError(createUploadError(invalidFile.name, invalidFile.validationError));
     });
 
-    if (validFiles.length === 0) {
+    const [firstFile] = validFiles;
+    if (!firstFile) {
       showWarning('No valid files to upload. Please check the file requirements.');
       return;
     }
 
     if (!enableMultiUpload && validFiles.length > 1) {
       showWarning('Multiple file upload is disabled. Only the first valid file will be uploaded.');
-      setDocumentPreviews([validFiles[0]]);
+      setDocumentPreviews([firstFile]);
     } else {
       setDocumentPreviews(validFiles);
       showSuccess(`${validFiles.length} file${validFiles.length > 1 ? 's' : ''} ready for upload.`);
@@ -175,9 +176,6 @@ const EnhancedUpload: React.FC = () => {
       setShowEnhancedProgress(true);
       setUploadStage('uploading');
 
-      const formData = new FormData();
-      formData.append('file', file);
-
       // Simulate upload progress
       const progressInterval = setInterval(() => {
         setUploadProgress(prev => {
@@ -189,11 +187,11 @@ const EnhancedUpload: React.FC = () => {
         });
       }, 200);
 
-      const response = await ApiService.uploadFile(formData);
+      const response = await ApiService.uploadAndProcess(file);
       clearInterval(progressInterval);
       setUploadProgress(100);
 
-      if (response.status === 'success') {
+      if (response.success) {
         setUploadStage('processing');
 
         // Simulate processing time
@@ -210,7 +208,7 @@ const EnhancedUpload: React.FC = () => {
           }, 2000);
         }, 2000);
       } else {
-        throw new Error(response.message || 'Upload failed');
+        throw new Error(response.error || 'Upload failed');
       }
     } catch (error) {
       setUploadStage('error');
@@ -231,7 +229,8 @@ const EnhancedUpload: React.FC = () => {
   const handleUpload = useCallback(async (e: FormEvent) => {
     e.preventDefault();
 
-    if (documentPreviews.length === 0) {
+    const [firstPreview] = documentPreviews;
+    if (!firstPreview) {
       addError(createValidationError('files', 'Please select at least one file to upload.'));
       return;
     }
@@ -249,12 +248,13 @@ const EnhancedUpload: React.FC = () => {
       // Upload files sequentially or in parallel based on settings
       if (enableMultiUpload && documentPreviews.length > 1) {
         // Sequential upload for better error handling
-        for (let i = 0; i < documentPreviews.length; i++) {
-          await uploadDocument(documentPreviews[i].file, i);
+        let index = 0;
+        for (const preview of documentPreviews) {
+          await uploadDocument(preview.file, index++);
         }
       } else {
         // Single file upload
-        await uploadDocument(documentPreviews[0].file, 0);
+        await uploadDocument(firstPreview.file, 0);
       }
     } finally {
       setIsUploading(false);

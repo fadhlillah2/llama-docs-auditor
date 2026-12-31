@@ -253,7 +253,7 @@ export class ApiService {
     onProgress?: (status: string, message: string) => void,
     interval: number = 2000,
     maxAttempts: number = 60
-  ): Promise<{ status: string; message?: string; session_info?: SessionInfo }> {
+  ): Promise<{ status: string; message?: string; session_info?: SessionInfo | undefined }> {
     let attempts = 0;
 
     while (attempts < maxAttempts) {

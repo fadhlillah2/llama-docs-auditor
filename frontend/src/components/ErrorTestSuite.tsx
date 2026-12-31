@@ -22,7 +22,7 @@ const ErrorTestSuite: React.FC = () => {
   const [testCounter, setTestCounter] = useState(0);
 
   const generateTestId = () => {
-    const id = ++testCounter;
+    const id = testCounter + 1;
     setTestCounter(id);
     return id;
   };
@@ -54,7 +54,7 @@ const ErrorTestSuite: React.FC = () => {
             actions: [
               {
                 label: 'Check Server Status',
-                action: () => fetch('http://localhost:8081/'),
+                action: async () => { await fetch('http://localhost:8081/'); },
                 type: 'primary' as const
               },
               {
@@ -177,7 +177,11 @@ const ErrorTestSuite: React.FC = () => {
             actions: [
               {
                 label: 'Retry Analysis',
-                action: () => showError('Retry failed - AI service temporarily unavailable'),
+                action: () => showError({
+                  title: 'Retry Failed',
+                  message: 'AI service temporarily unavailable',
+                  userMessage: 'Retry failed - AI service temporarily unavailable'
+                }),
                 type: 'primary' as const
               },
               {

@@ -97,11 +97,13 @@ const MobileChat: React.FC<MobileChatProps> = ({
 
   // Handle swipe gestures
   const handleTouchStart = (e: React.TouchEvent) => {
-    setTouchStart(e.targetTouches[0].clientY);
+    const touch = e.targetTouches[0];
+    if (touch) setTouchStart(touch.clientY);
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
-    setTouchEnd(e.targetTouches[0].clientY);
+    const touch = e.targetTouches[0];
+    if (touch) setTouchEnd(touch.clientY);
   };
 
   const handleTouchEnd = () => {

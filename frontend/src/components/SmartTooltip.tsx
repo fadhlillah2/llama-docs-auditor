@@ -33,11 +33,11 @@ export interface SmartTooltipProps {
     label: string;
     onClick: () => void;
     type?: 'primary' | 'secondary';
-  };
+  } | undefined;
   helpLink?: {
     url: string;
     label: string;
-  };
+  } | undefined;
 }
 
 const SmartTooltip: React.FC<SmartTooltipProps> = ({
@@ -59,6 +59,7 @@ const SmartTooltip: React.FC<SmartTooltipProps> = ({
   action,
   helpLink
 }) => {
+  const tooltipId = React.useId();
   const [isVisible, setIsVisible] = useState(false);
   const [computedPosition, setComputedPosition] = useState<TooltipPosition>(position);
   const triggerRef = useRef<HTMLElement>(null);
@@ -233,6 +234,7 @@ const SmartTooltip: React.FC<SmartTooltipProps> = ({
       window.addEventListener('resize', calculatePosition);
       return () => window.removeEventListener('resize', calculatePosition);
     }
+    return undefined;
   }, [isVisible, calculatePosition]);
 
   // Cleanup timeouts on unmount
@@ -253,7 +255,7 @@ const SmartTooltip: React.FC<SmartTooltipProps> = ({
     onClick: handleClick,
     onFocus: handleFocus,
     onBlur: handleBlur,
-    'aria-describedby': isVisible ? `tooltip-${React.useId()}` : undefined,
+    'aria-describedby': isVisible ? `tooltip-${tooltipId}` : undefined,
     'aria-expanded': isVisible
   });
 

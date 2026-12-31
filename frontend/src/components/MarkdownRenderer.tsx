@@ -67,9 +67,11 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
           ),
           
           // Customize code styles
-          code: ({ inline, className, children, ...props }) => {
+          code: ({ className, children, ...props }) => {
             const match = /language-(\w+)/.exec(className || '');
             const language = match ? match[1] : '';
+            // react-markdown no longer passes inline; only the text of a code block ends with a newline
+            const inline = !match && !String(children).includes('\n');
             
             return !inline ? (
               <div className="mb-3">

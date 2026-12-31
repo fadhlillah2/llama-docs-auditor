@@ -175,12 +175,12 @@ Ready to start? Upload your first document and begin your AI-powered contract an
   };
 
   const showStep = (stepIndex: number) => {
-    if (stepIndex >= tourSteps.length) {
+    const step = tourSteps[stepIndex];
+    if (!step) {
       completeTour();
       return;
     }
 
-    const step = tourSteps[stepIndex];
     setCurrentStep(stepIndex);
 
     // Execute step action if available

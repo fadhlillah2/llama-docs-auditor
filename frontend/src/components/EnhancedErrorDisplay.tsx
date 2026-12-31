@@ -29,7 +29,7 @@ export interface UserFriendlyError {
   title: string;
   message: string;
   userMessage: string; // Simple, non-technical explanation
-  technicalMessage?: string; // Detailed technical info for advanced users
+  technicalMessage?: string | undefined; // Detailed technical info for advanced users
   category: ErrorCategory;
   severity: ErrorSeverity;
   timestamp: Date;
@@ -76,6 +76,7 @@ const EnhancedErrorDisplay: React.FC<EnhancedErrorDisplayProps> = ({
       const timer = setTimeout(onDismiss, 8000);
       return () => clearTimeout(timer);
     }
+    return undefined;
   }, [error.autoResolve, error.severity, onDismiss]);
 
   const getSeverityConfig = (severity: ErrorSeverity) => {

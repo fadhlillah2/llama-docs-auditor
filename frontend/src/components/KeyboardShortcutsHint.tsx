@@ -89,8 +89,9 @@ const KeyboardShortcutsHint: React.FC = () => {
   // Handle touch start for mobile
   const handleTouchStart = (e: React.TouchEvent) => {
     e.preventDefault();
-    setIsDragging(true);
     const touch = e.touches[0];
+    if (!touch) return;
+    setIsDragging(true);
     dragStartPos.current = { x: touch.clientX, y: touch.clientY };
     if (dragRef.current) {
       const rect = dragRef.current.getBoundingClientRect();
@@ -127,6 +128,7 @@ const KeyboardShortcutsHint: React.FC = () => {
       if (!isDragging) return;
       e.preventDefault();
       const touch = e.touches[0];
+      if (!touch) return;
       const deltaX = touch.clientX - dragStartPos.current.x;
       const deltaY = touch.clientY - dragStartPos.current.y;
 
@@ -160,6 +162,7 @@ const KeyboardShortcutsHint: React.FC = () => {
         document.removeEventListener('touchend', handleTouchEnd);
       };
     }
+    return undefined;
   }, [isDragging]);
 
   return (

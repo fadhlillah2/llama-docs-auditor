@@ -240,7 +240,7 @@ function Upload(): JSX.Element {
 
       setUploadStatus(`📁 Processing ${files.length} files in batch mode...`);
       setShowEnhancedProgress(true);
-      setCurrentProcessingFile(files[0]);
+      setCurrentProcessingFile(files[0] ?? null);
 
       const result = await ApiService.uploadBatchAndProcess(files, (progress) => {
         setUploadProgress(progress.progress);
@@ -248,7 +248,7 @@ function Upload(): JSX.Element {
         setUploadStatus(progress.message);
 
         if (progress.totalFiles && progress.completedFiles) {
-          setCurrentProcessingFile(files[Math.min(progress.completedFiles, files.length - 1)]);
+          setCurrentProcessingFile(files[Math.min(progress.completedFiles, files.length - 1)] ?? null);
         }
       });
 

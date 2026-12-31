@@ -249,7 +249,7 @@ export const ErrorHandlerProvider: React.FC<ErrorHandlerProviderProps> = ({
     }
 
     // Use predefined error mapping or create generic error
-    const predefinedError = errorMap[error.name] || errorMap['TypeError'];
+    const predefinedError = errorMap[error.name] || errorMap['TypeError'] || {};
 
     return {
       id: errorId,
@@ -267,8 +267,8 @@ export const ErrorHandlerProvider: React.FC<ErrorHandlerProviderProps> = ({
   }, []);
 
   const addError = useCallback((error: Partial<UserFriendlyError> | Error | string) => {
-    const newError = typeof error === 'object' && 'message' in error
-      ? createErrorFromTechnical(error as Error)
+    const newError = error instanceof Error
+      ? createErrorFromTechnical(error)
       : typeof error === 'string'
       ? createErrorFromTechnical(error)
       : {

@@ -4,7 +4,7 @@ interface Toast {
   id: string;
   type: 'success' | 'error' | 'warning' | 'info';
   title: string;
-  message?: string;
+  message?: string | undefined;
   duration?: number;
   action?: {
     label: string;
@@ -196,7 +196,7 @@ const ToastItem: React.FC<ToastItemProps> = ({ toast, onRemove }) => {
             <div className="mt-3">
               <button
                 onClick={() => {
-                  toast.action.onClick();
+                  toast.action?.onClick();
                   onRemove();
                 }}
                 className="inline-flex items-center px-3 py-1.5 border border-gray-600 rounded-md text-xs font-medium text-gray-200 hover:bg-gray-700/50 transition-colors"

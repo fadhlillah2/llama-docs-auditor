@@ -20,9 +20,9 @@ interface ProgressStage {
 
 interface EnhancedProgressIndicatorProps {
   isActive: boolean;
-  fileName?: string;
+  fileName?: string | undefined;
   fileType?: string;
-  fileSize?: string;
+  fileSize?: string | undefined;
   onError?: (error: string) => void;
   onComplete?: () => void;
   onCancel?: () => void;
@@ -119,13 +119,13 @@ const EnhancedProgressIndicator: React.FC<EnhancedProgressIndicatorProps> = ({
         const newStages = [...prevStages];
         let currentIdx = newStages.findIndex(stage => stage.status === 'in-progress');
 
-        if (currentIdx === -1 && newStages[0].status === 'pending') {
+        if (currentIdx === -1 && newStages[0]?.status === 'pending') {
           currentIdx = 0;
           newStages[0].status = 'in-progress';
         }
 
-        if (currentIdx !== -1) {
-          const currentStage = newStages[currentIdx];
+        const currentStage = newStages[currentIdx];
+        if (currentStage) {
           // Smoother, more realistic progress increments
           let increment;
           if (currentStage.id === 'extract' || currentStage.id === 'chunk') {
@@ -141,8 +141,9 @@ const EnhancedProgressIndicator: React.FC<EnhancedProgressIndicatorProps> = ({
             currentStage.status = 'completed';
             currentStage.progress = 100;
 
-            if (currentIdx < newStages.length - 1) {
-              newStages[currentIdx + 1].status = 'in-progress';
+            const nextStage = newStages[currentIdx + 1];
+            if (nextStage) {
+              nextStage.status = 'in-progress';
               setCurrentStageIndex(currentIdx + 1);
             } else {
               // All stages completed
@@ -171,7 +172,7 @@ const EnhancedProgressIndicator: React.FC<EnhancedProgressIndicatorProps> = ({
 
     const remainingStages = stages.slice(currentStageIndex + 1);
     const estimatedSeconds = remainingStages.reduce((total, stage) => {
-      const [min, max] = stage.estimatedTime.match(/\d+/g)?.map(Number) || [5, 10];
+      const [min = 5, max = 10] = stage.estimatedTime.match(/\d+/g)?.map(Number) || [];
       return total + (min + max) / 2;
     }, 0);
 

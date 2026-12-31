@@ -9,7 +9,8 @@ import {
   BeakerIcon,
   ChatBubbleLeftRightIcon,
   DocumentTextIcon,
-  ChartBarIcon
+  ChartBarIcon,
+  XMarkIcon
 } from '@heroicons/react/24/outline';
 
 export interface HelpTopic {
@@ -56,7 +57,7 @@ interface HelpProviderProps {
 
 export const HelpProvider: React.FC<HelpProviderProps> = ({ children, customTopics = [] }) => {
   const [topics, setTopics] = useState<HelpTopic[]>([]);
-  const [activeTopic, setActiveTopic] = useState<{ id: string; position?: TooltipPosition } | null>(null);
+  const [activeTopic, setActiveTopic] = useState<{ id: string; position?: TooltipPosition | undefined } | null>(null);
 
   // Default help topics
   const defaultTopics: HelpTopic[] = [
@@ -238,13 +239,13 @@ export const HelpProvider: React.FC<HelpProviderProps> = ({ children, customTopi
 // Help Tooltip Component
 interface HelpTooltipProps {
   topic: HelpTopic;
-  position?: TooltipPosition;
+  position?: TooltipPosition | undefined;
   onClose: () => void;
 }
 
 const HelpTooltip: React.FC<HelpTooltipProps> = ({ topic, position = 'top', onClose }) => {
   const [showRelated, setShowRelated] = useState(false);
-  const { getRelatedTopics } = useHelp();
+  const { getRelatedTopics, showHelp } = useHelp();
   const relatedTopics = getRelatedTopics(topic.id);
 
   return (
@@ -318,7 +319,6 @@ const HelpTooltip: React.FC<HelpTooltipProps> = ({ topic, position = 'top', onCl
                     key={relatedTopic.id}
                     onClick={() => {
                       // Switch to related topic
-                      const { showHelp } = useHelp();
                       showHelp(relatedTopic.id, position);
                     }}
                     className="block w-full text-left px-2 py-1 text-xs text-gray-300 hover:bg-white/10 rounded"
@@ -396,7 +396,7 @@ export const HelpButton: React.FC<HelpButtonProps> = ({
 // Inline Help Component
 interface InlineHelpProps {
   topicId: string;
-  children: React.ReactNode;
+  children: React.ReactElement;
   position?: TooltipPosition;
   trigger?: 'hover' | 'click';
 }

@@ -8,11 +8,11 @@ interface ErrorDisplayProps {
   actionButton?: {
     label: string;
     onClick: () => void;
-  };
-  onClose?: () => void;
+  } | undefined;
+  onClose?: (() => void) | undefined;
   className?: string;
   showIcon?: boolean;
-  details?: string;
+  details?: string | undefined;
 }
 
 interface ErrorContextInfo {
