@@ -366,10 +366,6 @@ a#send-it {
   @apply bg-cyan-600 font-semibold text-white md:mx-0 mx-auto rounded-full py-3 px-6 flex items-center gap-2;
 }
 
-.swiper-pagination-bullet {
-  @apply bg-white;
-}
-
 input,
 textarea {
   @apply bg-gray-700 outline-none rounded-lg p-3;
