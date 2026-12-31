@@ -16,7 +16,7 @@ const customJestConfig = {
     '!src/pages/_app.tsx',
     '!src/pages/_document.tsx',
   ],
-  moduleNameMapping: {
+  moduleNameMapper: {
     // Handle module aliases (if you use them in your Next.js app)
     '^@/(.*)$': '<rootDir>/src/$1',
   },

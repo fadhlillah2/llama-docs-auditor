@@ -12,7 +12,6 @@ jest.mock('axios', () => {
   }
   return { __esModule: true, default: { create: () => instance } }
 })
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }))
 jest.mock('sweetalert2', () => ({ fire: jest.fn() }))
 jest.mock('../src/components/Message', () => () => null)
 
@@ -27,6 +26,12 @@ const upload = async (files) => {
 
 describe('Uploading several files', () => {
   const { get, post } = axios.create()
+
+  const expectSent = (files) => {
+    const sent = post.mock.calls[0][1].getAll('files')
+    expect(sent).toHaveLength(files.length)
+    files.forEach((file, i) => expect(sent[i]).toBe(file)) // toEqual treats any two files as equal
+  }
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -63,7 +68,7 @@ describe('Uploading several files', () => {
     expect(await screen.findByText(/2\/3 files.*Failed: blank\.txt/)).toBeInTheDocument()
     expect(post).toHaveBeenCalledTimes(1)
     expect(post.mock.calls[0][0]).toBe('/upload_batch')
-    expect(post.mock.calls[0][1].getAll('files')).toEqual(files)
+    expectSent(files)
     expect(JSON.parse(localStorage.getItem('uploadedDocuments'))).toEqual(
       ['lease.txt', 'nda.txt'].map((fileName) =>
         expect.objectContaining({ fileName, fileSize: 22, fileType: 'txt', status: 'processed', sessionId: '5537a9e0...' })
@@ -75,7 +80,7 @@ describe('Uploading several files', () => {
     const files = [text('lease.txt'), text('nda.txt'), new File(['x'], 'tool.exe')]
     await upload(files)
     await waitFor(() => expect(post).toHaveBeenCalled())
-    expect(post.mock.calls[0][1].getAll('files')).toEqual(files.slice(0, 2))
+    expectSent(files.slice(0, 2))
   })
 
   test('does not send files that are too large together', async () => {
