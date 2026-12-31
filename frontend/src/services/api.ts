@@ -28,8 +28,20 @@ api.interceptors.request.use((config) => {
 // Response interceptor to handle session ID
 api.interceptors.response.use((response) => {
   // Store session ID if provided
-  if (response.data?.session_id) {
-    localStorage.setItem('rag_session_id', response.data.session_id);
+  const sessionId = response.data?.session_id;
+  if (sessionId) {
+    const previousSessionId = ApiService.getCurrentSessionId();
+    ApiService.setCurrentSessionId(sessionId);
+
+    // Cancelling the upload goes back to the session it replaced, as the server does
+    response.config.signal?.addEventListener?.('abort', () => {
+      if (ApiService.getCurrentSessionId() !== sessionId) return; // another upload finished since
+      if (previousSessionId) {
+        ApiService.setCurrentSessionId(previousSessionId);
+      } else {
+        ApiService.clearSession();
+      }
+    });
   }
   return response;
 });
@@ -120,13 +132,30 @@ const toChatHistory = (messages: ChatMessage[]): ChatHistoryEntry[] => {
 // API Service Functions
 export class ApiService {
   /**
+   * Create the ID of a new upload. Aborting the signal cancels that upload on the server
+   */
+  private static createUploadId(signal: AbortSignal): string {
+    // crypto.randomUUID is missing on pages opened over plain http
+    const uploadId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+
+    signal.addEventListener('abort', () => {
+      api.post('/cancel_upload', { upload_id: uploadId })
+        .catch(error => console.error('Error cancelling upload:', error));
+    });
+
+    return uploadId;
+  }
+
+  /**
    * Upload a document for RAG processing
    */
-  static async uploadDocument(file: File): Promise<AxiosResponse<UploadResponse>> {
+  static async uploadDocument(file: File, signal: AbortSignal): Promise<AxiosResponse<UploadResponse>> {
     const formData = new FormData();
     formData.append('file', file);
+    formData.append('upload_id', this.createUploadId(signal));
 
     return api.post('/upload_file', formData, {
+      signal,
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -136,13 +165,15 @@ export class ApiService {
   /**
    * Upload multiple documents for batch RAG processing
    */
-  static async uploadBatchDocuments(files: File[]): Promise<AxiosResponse<BatchUploadResponse>> {
+  static async uploadBatchDocuments(files: File[], signal: AbortSignal): Promise<AxiosResponse<BatchUploadResponse>> {
     const formData = new FormData();
     files.forEach(file => {
       formData.append('files', file);
     });
+    formData.append('upload_id', this.createUploadId(signal));
 
     return api.post('/upload_batch', formData, {
+      signal,
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -180,13 +211,13 @@ export class ApiService {
   /**
    * Check processing status
    */
-  static async getStatus(): Promise<AxiosResponse<{
+  static async getStatus(signal: AbortSignal): Promise<AxiosResponse<{
     status: string;
     message: string;
     processing_complete?: boolean;
     session_info?: SessionInfo;
   }>> {
-    return api.get('/status');
+    return api.get('/status', { signal });
   }
 
   /**
@@ -250,6 +281,7 @@ export class ApiService {
    * Monitor processing status with polling
    */
   static async pollProcessingStatus(
+    signal: AbortSignal,
     onProgress?: (status: string, message: string) => void,
     interval = 2000,
     maxAttempts = 60
@@ -258,7 +290,8 @@ export class ApiService {
 
     while (attempts < maxAttempts) {
       try {
-        const response = await this.getStatus();
+        if (signal.aborted) throw new Error('Upload cancelled');
+        const response = await this.getStatus(signal);
         const { status, message, processing_complete, session_info } = response.data;
 
         if (onProgress) {
@@ -277,6 +310,8 @@ export class ApiService {
         await new Promise(resolve => setTimeout(resolve, interval));
         attempts++;
       } catch (error: any) {
+        if (signal.aborted) throw error;
+
         // 404 means the session is gone, so asking again cannot succeed
         if (error.response?.status === 404) {
           return { status: 'error', message: error.response.data.message };
@@ -301,7 +336,8 @@ export class ApiService {
    */
   static async uploadAndProcess(
     file: File,
-    onProgress?: (progress: { stage: string; message: string; progress: number }) => void
+    onProgress?: (progress: { stage: string; message: string; progress: number }) => void,
+    signal: AbortSignal = new AbortController().signal
   ): Promise<{ success: boolean; session_id?: string; error?: string }> {
     try {
       if (onProgress) {
@@ -309,7 +345,7 @@ export class ApiService {
       }
 
       // Upload document
-      const uploadResponse = await this.uploadDocument(file);
+      const uploadResponse = await this.uploadDocument(file, signal);
       const { session_id, status } = uploadResponse.data;
 
       if (status !== 'success') {
@@ -321,7 +357,7 @@ export class ApiService {
       }
 
       // Monitor processing
-      const processing = await this.pollProcessingStatus((status, message) => {
+      const processing = await this.pollProcessingStatus(signal, (status, message) => {
         if (onProgress) {
           const progress = status === 'ready' ? 90 :
                          status === 'processing' ? 60 :
@@ -359,7 +395,8 @@ export class ApiService {
       completedFiles?: number;
       totalFiles?: number;
       qualityInfo?: any;
-    }) => void
+    }) => void,
+    signal: AbortSignal = new AbortController().signal
   ): Promise<{
     success: boolean;
     session_id?: string;
@@ -379,7 +416,7 @@ export class ApiService {
       }
 
       // Upload documents in batch
-      const uploadResponse = await this.uploadBatchDocuments(files);
+      const uploadResponse = await this.uploadBatchDocuments(files, signal);
       const { session_id, status, file_info, batch_results } = uploadResponse.data;
 
       if (status !== 'success') {
@@ -397,7 +434,7 @@ export class ApiService {
       }
 
       // Monitor processing
-      const processing = await this.pollProcessingStatus((status, message) => {
+      const processing = await this.pollProcessingStatus(signal, (status, message) => {
         if (onProgress) {
           const progress = status === 'ready' ? 95 :
                          status === 'processing' ? 70 :

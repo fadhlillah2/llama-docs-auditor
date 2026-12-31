@@ -36,7 +36,10 @@ describe('Uploading one file', () => {
     post.mockResolvedValue({ data: { status: 'success', session_id: '5537a9e0...', message: 'ok' } })
   })
 
-  afterEach(() => jest.useRealTimers())
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.restoreAllMocks()
+  })
 
   test('shows the page with the button off until a file is chosen', () => {
     render(<Upload />)
@@ -68,6 +71,14 @@ describe('Uploading one file', () => {
     finish({ data: { status: 'success', session_id: '5537a9e0...', message: 'ok' } })
     await waitFor(() => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument())
   })
+
+  test.each([[390, 'top-right'], [768, 'top-right'], [1024, 'top']])(
+    'shows the notification on a page %i wide at the %s', async (width, position) => {
+      jest.replaceProperty(window, 'innerWidth', width)
+      await upload()
+      await expectToast({ title: 'File uploaded successfully!', toast: true, position })
+    }
+  )
 
   test('leaves nothing chosen after an upload', async () => {
     await upload()

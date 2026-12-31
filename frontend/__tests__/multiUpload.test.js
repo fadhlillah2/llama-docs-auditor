@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import axios from 'axios'
+import Swal from 'sweetalert2'
 import Upload from '../src/components/Upload'
 import Chat from '../src/components/Chat'
 import DocumentManager from '../src/components/DocumentManager'
@@ -94,6 +95,30 @@ describe('Uploading several files', () => {
     post.mockRejectedValue({ response: { data: { message: 'File size exceeds maximum limit (16MB).' } } })
     await upload([text('lease.txt'), text('nda.txt')])
     expect(await screen.findByText(/File size exceeds maximum limit \(16MB\)/)).toBeInTheDocument()
+  })
+
+  test('does not show the name of a file that failed before', async () => {
+    post.mockRejectedValueOnce(new Error('Network Error'))
+    await upload([text('broken.txt')])
+    expect(await screen.findByText(/Upload failed: Network Error/)).toBeInTheDocument()
+
+    post.mockReturnValue(new Promise(() => {}))
+    fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [text('lease.txt'), text('nda.txt')] } })
+    await screen.findByText('Selected Documents (2)')
+    fireEvent.submit(document.querySelector('form'))
+    expect(await screen.findByText('Uploading file... 2 files')).toBeInTheDocument()
+    expect(screen.queryByText(/broken\.txt/)).toBeNull()
+  })
+
+  test.each([
+    ['Batch Upload Successful', 'lease.txt', () => {}],
+    ['Batch Upload Failed', 'lease.txt', () => post.mockRejectedValue(new Error('Network Error'))],
+    ['Batch Upload Error', 'large.txt', () => {}],
+  ])('the notification %s does not block the page', async (title, name, prepare) => {
+    prepare()
+    const file = Object.defineProperty(text(name), 'size', { value: name === 'large.txt' ? 16 * 1024 * 1024 : 22 })
+    await upload([file, text('nda.txt')])
+    await waitFor(() => expect(Swal.fire).toHaveBeenCalledWith(expect.objectContaining({ title, toast: true })))
   })
 
   test('the chat counts the documents after an upload and after a delete', async () => {

@@ -209,7 +209,7 @@ const EnhancedProgressIndicator: React.FC<EnhancedProgressIndicatorProps> = ({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
-      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-start justify-center p-4"
     >
       <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
@@ -224,12 +224,13 @@ const EnhancedProgressIndicator: React.FC<EnhancedProgressIndicatorProps> = ({
               <h3 className="text-xl font-semibold text-white mb-1">
                 Processing Document
               </h3>
-              <p className="text-sm text-gray-400">
+              <p className="text-sm text-gray-400 [overflow-wrap:anywhere]">
                 {fileName} • {fileType} {fileSize && `• ${fileSize}`}
               </p>
             </div>
             <button
               onClick={onCancel}
+              aria-label="Cancel upload"
               className="p-2 hover:bg-gray-700 rounded-lg transition-colors"
             >
               <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -123,7 +123,6 @@ export interface NotificationConfig {
   icon: 'success' | 'error' | 'warning' | 'info' | 'question';
   toast?: boolean;
   timer?: number;
-  position?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' | 'center';
   timerProgressBar?: boolean;
   showConfirmButton?: boolean;
 }

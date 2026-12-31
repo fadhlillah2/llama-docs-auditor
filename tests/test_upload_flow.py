@@ -424,6 +424,97 @@ class TestUploadDuringAnotherRequest(UploadFlowTestCase):
                 self.assert_active('new.txt', '9900 dollars')
 
 
+class TestCancelledUpload(UploadFlowTestCase):
+
+    RENT, NOTICE = b'The monthly rent is 4200 dollars.', b'The notice period is 45 days.'
+
+    def setUp(self):
+        super().setUp()
+        server.cancelled_uploads.clear()
+
+    def upload_with_id(self, name, content, upload_id):
+        response = self.client.post('/upload_file', data={'file': (io.BytesIO(content), name), 'upload_id': upload_id})
+        self.assertEqual(response.status_code, 201, response.get_json())
+
+    def cancel(self, upload_id):
+        response = self.client.post('/cancel_upload', json={'upload_id': upload_id})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()['status'], 'success')
+
+    def assert_first_document_answers(self):
+        self.assertEqual(self.final_status()['session_info']['file_name'], 'first.txt')
+        self.assertEqual(self.client.get('/session/info').get_json()['session_info']['file_name'], 'first.txt')
+        self.assertEqual([doc['fileName'] for doc in self.analytics()['recent_documents']], ['first.txt'])
+        answer = self.ask('How much is the rent?')
+        self.assertEqual(answer.status_code, 200)
+        self.assertIn('4200 dollars', answer.get_json()['result'])
+
+    def test_first_document_answers_after_a_cancel_during_processing(self):
+        self.upload_with_id('first.txt', self.RENT, 'one')
+        self.assertEqual(self.final_status()['status'], 'ready')
+        with self.held_processing() as (release, reading):
+            self.upload_with_id('second.txt', self.NOTICE, 'two')
+            self.wait_for(lambda: reading)
+            self.cancel('two')
+            self.assert_first_document_answers()
+            release.set()
+            self.wait_for(lambda: not os.path.exists(os.path.dirname(reading[0])))
+        self.assert_first_document_answers()
+
+    def test_first_document_answers_after_cancels_of_ready_uploads(self):
+        self.upload('first.txt', self.RENT)
+        self.assertEqual(self.final_status()['status'], 'ready')
+        before = os.listdir(server.upload_dir)
+        for upload_id in ('two', 'three'):
+            self.upload_with_id('second.txt', self.NOTICE, upload_id)
+            self.assertEqual(self.final_status()['session_info']['file_name'], 'second.txt')
+            self.cancel(upload_id)
+            self.assert_first_document_answers()
+            self.assertCountEqual(os.listdir(server.upload_dir), before)
+
+    def test_batch_cancelled_during_processing_leaves_the_next_upload_active(self):
+        self.upload('other.txt', self.NOTICE)
+        self.assertEqual(self.final_status()['status'], 'ready')
+        before = os.listdir(server.upload_dir)
+        browser = server.app.test_client()
+        browser.set_cookie('session', self.client.get_cookie('session').value)
+        with self.held_processing() as (release, reading):
+            thread = threading.Thread(target=lambda: browser.post('/upload_batch', data={
+                'files': [(io.BytesIO(self.NOTICE), 'a.txt'), (io.BytesIO(self.NOTICE), 'b.txt')], 'upload_id': 'batch',
+            }))
+            thread.start()
+            self.wait_for(lambda: reading)
+            self.cancel('batch')
+            self.upload('first.txt', self.RENT)
+            release.set()
+            thread.join(10)
+        browser_session = browser.get_cookie('session').value
+        self.assertEqual(browser_session, self.client.get_cookie('session').value)
+        self.assert_first_document_answers()
+        self.assertEqual(len(os.listdir(server.upload_dir)), len(before) + 1)  # only first.txt was added
+
+    def test_question_after_the_only_upload_is_cancelled(self):
+        self.upload_with_id('first.txt', self.RENT, 'one')
+        self.assertEqual(self.final_status()['status'], 'ready')
+        self.cancel('one')
+        answer = self.ask('How much is the rent?')
+        self.assertEqual((answer.status_code, answer.get_json()['status']), (400, 'no_session'))
+        self.assertIn('No active session', answer.get_json()['error'])
+
+    def test_upload_after_a_cancel_is_active(self):
+        self.upload_with_id('other.txt', self.NOTICE, 'one')
+        self.cancel('one')
+        self.upload_with_id('first.txt', self.RENT, 'two')
+        self.assert_first_document_answers()
+
+    def test_bad_upload_ids_are_refused(self):
+        for body in ({}, [], {'upload_id': ''}, {'upload_id': 'x' * 65}, {'upload_id': 7}, {'upload_id': None}):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.post('/cancel_upload', json=body).status_code, 400)
+        self.assertEqual(self.client.post('/cancel_upload', data='text').status_code, 400)
+        self.cancel('x' * 64)
+
+
 class TestSessionTimeout(UploadFlowTestCase):
     """The server is imported with SESSION_TIMEOUT_MINUTES=45."""
 

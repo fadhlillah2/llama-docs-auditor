@@ -1,4 +1,4 @@
-import { useState, FormEvent, useCallback, DragEvent } from "react";
+import { useState, FormEvent, useCallback, useEffect, useRef, DragEvent } from "react";
 import Swal from 'sweetalert2';
 import { UploadProgressIndicator } from "../components/LoadingSpinner";
 import EnhancedProgressIndicator from "../components/EnhancedProgressIndicator";
@@ -18,6 +18,7 @@ interface DocumentPreview {
 
 function Upload(): JSX.Element {
   const [isUploading, setIsUploading] = useState<boolean>(false);
+  const uploadController = useRef<AbortController | null>(null); // aborted when the current upload is cancelled
   const [uploadStatus, setUploadStatus] = useState<string>('');
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [uploadStage, setUploadStage] = useState<'uploading' | 'processing' | 'complete' | 'error'>('uploading');
@@ -33,8 +34,22 @@ function Upload(): JSX.Element {
   const [showEnhancedProgress, setShowEnhancedProgress] = useState<boolean>(false);
   const [currentProcessingFile, setCurrentProcessingFile] = useState<File | null>(null);
 
+  useEffect(() => {
+    // The progress box scrolls with the panel, so its cancel button would be out of view
+    if (showEnhancedProgress) document.querySelector('.tab-content')?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [showEnhancedProgress]);
+
+  const cancelUpload = (): void => {
+    uploadController.current?.abort();
+    setShowEnhancedProgress(false);
+    setCurrentProcessingFile(null);
+    setIsUploading(false);
+    setUploadStatus('Upload cancelled.');
+  };
+
   const showSwalNotification = (config: NotificationConfig): void => {
-    Swal.fire(config);
+    // Clear of the chat buttons on wide screens and of the menu button on phones
+    Swal.fire({ ...config, position: window.innerWidth > 768 ? 'top' : 'top-right' });
   };
 
   // Enhanced upload functions
@@ -117,7 +132,6 @@ function Upload(): JSX.Element {
         icon: "warning",
         toast: true,
         timer: 3000,
-        position: 'top-right',
         timerProgressBar: true,
         showConfirmButton: false,
       });
@@ -138,7 +152,6 @@ function Upload(): JSX.Element {
         icon: "info",
         toast: true,
         timer: 3000,
-        position: 'top-right',
         timerProgressBar: true,
         showConfirmButton: false,
       });
@@ -183,7 +196,7 @@ function Upload(): JSX.Element {
     if (fileInput) fileInput.value = '';
   }, []);
 
-  const uploadSingleFile = async (file: File): Promise<{success: boolean, error?: string}> => {
+  const uploadSingleFile = async (file: File, signal: AbortSignal): Promise<{success: boolean, error?: string}> => {
     try {
       const allowedTypes = ['.pdf', '.doc', '.docx', '.txt', '.png', '.jpg', '.jpeg', '.tiff', '.bmp', '.gif'];
       const isValidType = allowedTypes.some(type => file.name.toLowerCase().endsWith(type));
@@ -195,10 +208,11 @@ function Upload(): JSX.Element {
 
       // Use ApiService for upload with progress monitoring
       const result = await ApiService.uploadAndProcess(file, (progress) => {
+        if (signal.aborted) return;
         setUploadProgress(progress.progress);
         setUploadStage(progress.stage === 'completed' ? 'complete' :
                      progress.stage === 'error' ? 'error' : 'processing');
-      });
+      }, signal);
 
       if (result.success && result.session_id) {
         // Save to localStorage
@@ -228,7 +242,7 @@ function Upload(): JSX.Element {
     }
   };
 
-  const processBatchUpload = async (files: File[]): Promise<void> => {
+  const processBatchUpload = async (files: File[], signal: AbortSignal): Promise<void> => {
     try {
       // The server limits the whole request, not each file
       if (files.reduce((total, file) => total + file.size, 0) > 16 * 1024 * 1024) {
@@ -240,6 +254,7 @@ function Upload(): JSX.Element {
       setCurrentProcessingFile(files[0] ?? null);
 
       const result = await ApiService.uploadBatchAndProcess(files, (progress) => {
+        if (signal.aborted) return;
         setUploadProgress(progress.progress);
         setUploadStage(progress.stage as any);
         setUploadStatus(progress.message);
@@ -247,7 +262,8 @@ function Upload(): JSX.Element {
         if (progress.totalFiles && progress.completedFiles) {
           setCurrentProcessingFile(files[Math.min(progress.completedFiles, files.length - 1)] ?? null);
         }
-      });
+      }, signal);
+      if (signal.aborted) return;
 
       if (result.success) {
         setUploadProgress(100);
@@ -270,8 +286,8 @@ function Upload(): JSX.Element {
             </div>
           `,
           icon: files_processed === total_files ? "success" : "warning",
+          toast: true,
           timer: 6000,
-          position: 'top-right',
           timerProgressBar: true,
           showConfirmButton: false,
         });
@@ -301,8 +317,8 @@ function Upload(): JSX.Element {
           title: "Batch Upload Failed",
           text: result.error || 'Unknown error occurred',
           icon: "error",
+          toast: true,
           timer: 5000,
-          position: 'top-right',
           timerProgressBar: true,
           showConfirmButton: false,
         });
@@ -317,8 +333,8 @@ function Upload(): JSX.Element {
         title: "Batch Upload Error",
         text: error.message || 'An error occurred during batch upload',
         icon: "error",
+        toast: true,
         timer: 5000,
-        position: 'top-right',
         timerProgressBar: true,
         showConfirmButton: false,
       });
@@ -342,7 +358,6 @@ function Upload(): JSX.Element {
         icon: "warning",
         toast: true,
         timer: 3000,
-        position: 'top-right',
         timerProgressBar: true,
         showConfirmButton: false,
       });
@@ -351,9 +366,14 @@ function Upload(): JSX.Element {
       return;
     }
 
+    setFileName(files.length > 1 ? `${files.length} files` : files[0]?.name ?? '');
+    uploadController.current = new AbortController();
+    const { signal } = uploadController.current;
+
     // Handle multiple files
     if (files.length > 1) {
-      await processBatchUpload(files);
+      await processBatchUpload(files, signal);
+      if (signal.aborted) return;
       setShowEnhancedProgress(false);
       setIsUploading(false);
       return;
@@ -362,9 +382,6 @@ function Upload(): JSX.Element {
     // Single file upload
     const selectedFile = files[0];
     if (!selectedFile) return;
-
-    const currentFileName = selectedFile.name;
-    setFileName(currentFileName);
 
     // Additional validation is already done during file selection
     const validation = validateFile(selectedFile);
@@ -375,7 +392,6 @@ function Upload(): JSX.Element {
         icon: "warning",
         toast: true,
         timer: 3000,
-        position: 'top-right',
         timerProgressBar: true,
         showConfirmButton: false,
       });
@@ -392,7 +408,8 @@ function Upload(): JSX.Element {
     setUploadProgress(10);
 
     try {
-      const result = await uploadSingleFile(selectedFile);
+      const result = await uploadSingleFile(selectedFile, signal);
+      if (signal.aborted) return;
       if (!result.success) {
         throw new Error(result.error || 'Upload failed');
       }
@@ -407,13 +424,11 @@ function Upload(): JSX.Element {
         icon: "success",
         toast: true,
         timer: 5000,
-        position: 'top-right',
         timerProgressBar: true,
         showConfirmButton: false,
       });
 
       clearAllPreviews();
-      setFileName('');
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       console.error("Error uploading the file:", error);
@@ -427,13 +442,14 @@ function Upload(): JSX.Element {
         icon: "error",
         toast: true,
         timer: 5000,
-        position: 'top-right',
         timerProgressBar: true,
         showConfirmButton: false,
       });
     } finally {
-      setShowEnhancedProgress(false);
-      setIsUploading(false);
+      if (!signal.aborted) {
+        setShowEnhancedProgress(false);
+        setIsUploading(false);
+      }
     }
   };
 
@@ -465,8 +481,26 @@ function Upload(): JSX.Element {
             </label>
           </div>
           
+          <div role="status">
+            {uploadStatus && !isUploading && (
+              <div className="mb-4 p-3 rounded-lg bg-gray-800 border border-gray-600">
+                <p className="text-sm">{uploadStatus}</p>
+              </div>
+            )}
+          </div>
+
           {isUploading && (
             <div className="mb-6">
+              {/* The progress box closes by itself before a long upload is done */}
+              {!showEnhancedProgress && (
+                <button
+                  type="button"
+                  onClick={cancelUpload}
+                  className="mb-3 text-xs text-gray-600 hover:text-gray-800 transition-colors underline"
+                >
+                  Cancel upload
+                </button>
+              )}
               <UploadProgressIndicator
                 fileName={fileName}
                 progress={uploadProgress}
@@ -530,12 +564,6 @@ function Upload(): JSX.Element {
                   ))}
                 </div>
               </div>
-            </div>
-          )}
-
-          {uploadStatus && !isUploading && (
-            <div className="mb-4 p-3 rounded-lg bg-gray-800 border border-gray-600">
-              <p className="text-sm">{uploadStatus}</p>
             </div>
           )}
 
@@ -675,22 +703,20 @@ function Upload(): JSX.Element {
         </div>
       </section>
 
-      {/* Enhanced Progress Indicator */}
-      <EnhancedProgressIndicator
-        isActive={showEnhancedProgress}
-        fileName={currentProcessingFile?.name}
-        fileType={currentProcessingFile?.type.split('/')[1]?.toUpperCase() || 'FILE'}
-        fileSize={currentProcessingFile ? `${(currentProcessingFile.size / 1024 / 1024).toFixed(2)} MB` : undefined}
-        onComplete={() => {
-          setShowEnhancedProgress(false);
-          setCurrentProcessingFile(null);
-        }}
-        onCancel={() => {
-          setShowEnhancedProgress(false);
-          setCurrentProcessingFile(null);
-          setIsUploading(false);
-        }}
-      />
+      {/* Enhanced Progress Indicator, mounted anew so that each upload starts at zero */}
+      {showEnhancedProgress && (
+        <EnhancedProgressIndicator
+          isActive
+          fileName={currentProcessingFile?.name}
+          fileType={currentProcessingFile?.type.split('/')[1]?.toUpperCase() || 'FILE'}
+          fileSize={currentProcessingFile ? `${(currentProcessingFile.size / 1024 / 1024).toFixed(2)} MB` : undefined}
+          onComplete={() => {
+            setShowEnhancedProgress(false);
+            setCurrentProcessingFile(null);
+          }}
+          onCancel={cancelUpload}
+        />
+      )}
     </div>
   );
 }

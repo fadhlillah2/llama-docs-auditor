@@ -1050,6 +1050,25 @@ def save_upload(file, filename: str) -> Optional[str]:
     return file_path if is_valid else None
 
     
+cancelled_uploads = deque(maxlen=1000)  # upload IDs chosen by the client
+
+def current_session_id() -> Optional[str]:
+    """Get the RAG session of the visitor, which is the previous one when the last upload was cancelled."""
+    if session.get('upload_id') in cancelled_uploads:
+        return session.get('previous_session_id')
+    return session.get('rag_session_id')
+
+def activate_session(session_id: str) -> None:
+    """Make a new RAG session the one the visitor asks about, unless its upload was cancelled."""
+    upload_id = request.form.get('upload_id')
+    if upload_id in cancelled_uploads:
+        # Saving the Flask session here would undo an upload that finished in the meantime
+        session_manager.cleanup_session(session_id)
+        return
+    session['previous_session_id'] = current_session_id()
+    session['rag_session_id'] = session_id
+    session['upload_id'] = upload_id
+
 @app.route('/')
 def hello_world():
     return 'Hello, World!'
@@ -1106,7 +1125,7 @@ def upload_file():
         print(f"🎯 DEBUG: Session created successfully: {session_id[:8]}...")
 
         # Store session ID in Flask session
-        session['rag_session_id'] = session_id
+        activate_session(session_id)
         print(f"🎯 DEBUG: Session stored in Flask session")
         
         # Return success immediately, process QA chain asynchronously
@@ -1169,11 +1188,33 @@ def upload_file():
             "status": 'failed'
         }), 500
 
+@app.route('/cancel_upload', methods=['POST'])
+@rate_limit('general')
+def cancel_upload():
+    """Cancel an upload of the visitor, whether it is still being received or already active."""
+    data = request.get_json(silent=True)
+    upload_id = data.get('upload_id') if isinstance(data, dict) else None
+    if not isinstance(upload_id, str) or not 1 <= len(upload_id) <= 64:
+        return jsonify({
+            'message': 'upload_id must be a text of 1 to 64 characters',
+            'status': 'failed'
+        }), 400
+
+    # Recorded first, so an upload that finishes during the cleanup already sees it
+    cancelled_uploads.append(upload_id)
+    if session.get('upload_id') == upload_id:
+        session_manager.cleanup_session(session.get('rag_session_id'))
+
+    return jsonify({
+        'message': 'Upload cancelled',
+        'status': 'success'
+    }), 200
+
 @app.route('/status', methods=['GET'])
 def get_status():
     """Get processing status for current session."""
     try:
-        session_id = session.get('rag_session_id')
+        session_id = current_session_id()
         if not session_id:
             return jsonify({
                 'status': 'no_session',
@@ -1216,7 +1257,7 @@ def get_status():
 def get_analytics_data():
     """Get analytics data for the documents of the caller's own session."""
     try:
-        session_id = session.get('rag_session_id') or request.headers.get('X-Session-ID')
+        session_id = current_session_id() or request.headers.get('X-Session-ID')
 
         with session_manager.lock:
             is_active = session_manager.get_session_info(session_id) is not None
@@ -1394,7 +1435,7 @@ def upload_batch_files():
 
             processed_paths = [path for path in file_paths if path not in result['failed_files']]
             session_id = session_manager.create_session(processed_paths[0], result['qa_chain'], processed_paths)
-            session['rag_session_id'] = session_id
+            activate_session(session_id)
             for file_path in result['failed_files']:
                 remove_upload(file_path)
 
@@ -1471,7 +1512,7 @@ def query_endpoint():
         print(f"❓ Question: {user_question}")
         
         # Get session ID from Flask session or request header
-        session_id = session.get('rag_session_id') or request.headers.get('X-Session-ID')
+        session_id = current_session_id() or request.headers.get('X-Session-ID')
         
         if not session_id:
             return jsonify({
@@ -1572,7 +1613,7 @@ def query_endpoint():
         response_time = time.time() - start_time
         
         # Update session with error if session exists
-        session_id = session.get('rag_session_id')
+        session_id = current_session_id()
         if session_id:
             session_manager.update_session_stats(session_id, response_time, had_error=True)
         
@@ -1589,7 +1630,7 @@ def query_endpoint():
 def get_session_info():
     """Get information about the current session."""
     try:
-        session_id = session.get('rag_session_id')
+        session_id = current_session_id()
         if not session_id:
             return jsonify({
                 'error': 'No active session',
