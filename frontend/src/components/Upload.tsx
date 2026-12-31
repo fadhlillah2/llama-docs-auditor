@@ -447,7 +447,7 @@ function Upload(): JSX.Element {
   };
 
   return (
-    <div className="container-fluid pt-5 px-10">
+    <div className="container-fluid pt-5 px-2">
       <section id="about" className="py-10 text-white">
         <div className="text-center mt-8">
           <h2 className="text-3xl font-bold mb-6 px-4 text-cyan-400 drop-shadow-lg">
