@@ -22,12 +22,12 @@ echo "GROQ_API_KEY=your-key" > .env
 
 python3.10 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-python310.txt Flask-Session docx2txt
+pip install -r requirements-python310.txt
 
 (cd frontend && npm install --ignore-scripts)
 ```
 
-`Flask-Session` and `docx2txt` are missing from the requirements files, and the husky install script fails inside `frontend/`, so use these commands instead of `setup-project.sh`.
+The husky install script fails inside `frontend/`, so use these commands instead of `setup-project.sh`.
 
 Start the two services in separate terminals:
 
